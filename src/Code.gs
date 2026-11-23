@@ -7,7 +7,7 @@
  */
 
 /** Versión del código: se ve al pie de la app. Subirla en cada cambio (ver ACTUALIZAR.md). */
-const VERSION_APP = '1.2';
+const VERSION_APP = '1.3';
 
 const TZ = 'America/Costa_Rica';
 
@@ -153,6 +153,7 @@ function setup() {
   crearCatalogo_(ss, HOJAS.descuentos, ['Descuento', '% descuento', 'Ubicaciones', 'Excepto tipos', 'Activo'], [
     ['VOLK', 0.1, 'Domicilio', 'Mediciones', 'Sí'],
     ['Convenio Bicell', 0.15, 'Escazú', '', 'Sí'],
+    ['Regalía', 1, '', '', 'Sí'],
   ], [140, 110, 200, 200, 70], function (sh) {
     sh.getRange(2, 2, sh.getMaxRows() - 1, 1).setNumberFormat('0.##%');
     sh.getRange(1, 3).setNote('Ubicaciones donde aplica, separadas por coma. Vacío = todas.');

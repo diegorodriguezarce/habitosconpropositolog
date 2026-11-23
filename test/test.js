@@ -67,7 +67,7 @@ prueba('setup crea las hojas con tarifas, comisiones, seguro y descuento inicial
     ['Domicilio', 'Andrea R.', 0.2],
   ]);
   igual(hoja(ctx, 'Ubicaciones').getRange(5, 1, 1, 3).getValues(), [['Virtual', '', 0]]);
-  igual(hoja(ctx, 'Descuentos').getRange(2, 1, 2, 3).getValues(), [['VOLK', 0.1, 'Domicilio'], ['Convenio Bicell', 0.15, 'Escazú']]);
+  igual(hoja(ctx, 'Descuentos').getRange(2, 1, 3, 3).getValues(), [['VOLK', 0.1, 'Domicilio'], ['Convenio Bicell', 0.15, 'Escazú'], ['Regalía', 1, '']]);
 });
 
 prueba('setup sobre una hoja vieja completa vacíos sin pisar datos', () => {
@@ -113,7 +113,8 @@ prueba('bootstrap entrega catálogos y nada con Date', () => {
   igual(b.cats.ubicaciones.map((u) => [u.nombre, u.porcentaje]), [['Escazú', 0.4], ['Curridabat', 0.4], ['Domicilio', 0.2], ['Virtual', 0]]);
   igual(b.cats.aseguradoras, [{ nombre: 'Sana Sana', monto: 8500, montoPaciente: 16000, ubicaciones: ['Escazú'], exceptoTipos: SIN_SEGURO }]);
   igual(b.cats.descuentos, [{ nombre: 'VOLK', porcentaje: 0.1, ubicaciones: ['Domicilio'], exceptoTipos: ['Mediciones'] },
-    { nombre: 'Convenio Bicell', porcentaje: 0.15, ubicaciones: ['Escazú'], exceptoTipos: [] }]);
+    { nombre: 'Convenio Bicell', porcentaje: 0.15, ubicaciones: ['Escazú'], exceptoTipos: [] },
+    { nombre: 'Regalía', porcentaje: 1, ubicaciones: [], exceptoTipos: [] }]);
   assert.strictEqual(b.tarifas['Primera vez']['Curridabat'], 40000);
   assert.strictEqual(b.tarifas['Mediciones']['Curridabat'], false);
   assert.strictEqual(b.cats.tipos.filter((t) => t.pareja).length, 2);
@@ -190,6 +191,9 @@ prueba('descuento VOLK: 10% en Domicilio, no en Mediciones ni otras sedes', () =
   igual([b.tarifa, b.montoDescuento, b.totalFacturado], [35000, 5250, 29750]);
   assert.throws(() => g({ tipo: 'Control', ubicacion: 'Curridabat', descuento: 'Convenio Bicell', pago1: 25500 }),
     /Convenio Bicell no aplica a Control en Curridabat/);
+  // Regalía: 100 %, en cualquier sede y tipo; paga 0 y no genera comisión
+  const rg = g({ tipo: 'Primera vez', ubicacion: 'Curridabat', descuento: 'Regalía', pago1: 0 });
+  igual([rg.tarifa, rg.montoDescuento, rg.totalPaciente, rg.totalFacturado, rg.forma1], [40000, 40000, 0, 0, '']);
   // Virtual: sin tarifa, monto digitado y sin comisión
   const v = g({ tipo: 'Control', ubicacion: 'Virtual', descuento: '', pago1: 28000 });
   igual([v.tarifa, v.totalFacturado], [null, 28000]);
