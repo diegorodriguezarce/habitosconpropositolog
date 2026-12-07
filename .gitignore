@@ -6,3 +6,4 @@ dev/preview.html
 *.xlsx
 *.xls
 *.csv
+__pycache__/
