@@ -341,7 +341,7 @@ prueba('exportar reportes: general, sede, colaboradora y aseguradora', () => {
     assert.ok(tx.includes('Hábitos con propósito'));
     esperado.forEach((e) => assert.ok(tx.includes(e), opc.tipo + ': falta ' + e + '\n' + tx));
   });
-  assert.ok(ctx.exportarReporte({ tipo: 'encargado', filtro: 'Raquel D.', mes: '2026-10', nombres: false }).nombre.includes('Liquidación Raquel D.'));
+  assert.ok(ctx.exportarReporte({ tipo: 'encargado', filtro: 'Raquel D.', mes: '2026-10', nombres: false }).nombre.startsWith('Raquel D. · '));
   assert.ok(!texto(4).includes('"C"'), 'sin nombres de pacientes');
   // El reporte general trae el detalle de todas las consultas, con o sin nombres
   ['"A"', '"B"', '"C"', '"D', 'Detalle de consultas'].forEach((n) => assert.ok(texto(0).includes(n), 'general: falta ' + n));

@@ -19,7 +19,8 @@
 
 | Versión | Qué cambió | Archivos a pegar | ¿Reparar hojas? |
 |---|---|---|---|
-| **1.10** | La liquidación por persona también cuenta las consultas **con seguro** (Sana Sana) por sede. | `Code.gs` | No |
+| **1.11** | Tablas de los reportes **centradas**. Se quita la palabra "Liquidación" (ahora: *Reporte de Andrea R.*, *Reporte por sede*). | `Code.gs`, `app` | No |
+| 1.10 | La liquidación por persona también cuenta las consultas **con seguro** (Sana Sana) por sede. | `Code.gs` | No |
 | 1.9 | La **liquidación por persona** (p. ej. Andrea) trae un conteo de consultas por tipo de cita en cada sede. | `Code.gs` | No |
 | 1.8 | Se quitan **Paciente 2**, **Pago 2** y **Forma de pago 2**: cada persona va en su propio registro con un solo pago. "Configurar / reparar hojas" borra esas columnas de Registros si están vacías. | `Code.gs`, `index`, `app` | **Sí** |
 | 1.7 | Se quita **"Dividir en dos pagos"**: cada persona paga lo suyo en su propio registro. Los registros viejos con segundo pago se siguen viendo y editando. | `Code.gs`, `index`, `app` | No |

@@ -7,7 +7,7 @@
  */
 
 /** Versión del código: se ve al pie de la app. Subirla en cada cambio (ver ACTUALIZAR.md). */
-const VERSION_APP = '1.10';
+const VERSION_APP = '1.11';
 
 const TZ = 'America/Costa_Rica';
 
@@ -757,7 +757,8 @@ function exportarReporte(opc) {
   const regs = registrosDelMes_(opc.mes);
   const etiqueta = etiquetaMes_(opc.mes);
   let titulo;
-  if (opc.tipo === 'sede' || opc.tipo === 'encargado') titulo = 'Liquidación ' + opc.filtro + ' · ' + etiqueta;
+  if (opc.tipo === 'sede') titulo = 'Sede ' + opc.filtro + ' · ' + etiqueta;
+  else if (opc.tipo === 'encargado') titulo = opc.filtro + ' · ' + etiqueta;
   else if (opc.tipo === 'aseguradora') titulo = 'Cobro ' + opc.filtro + ' · ' + etiqueta;
   else titulo = 'Reporte general · ' + etiqueta;
 
@@ -1465,7 +1466,7 @@ function reporteSede_(w, regs, cats, opc) {
     .concat([filas.length + ' consultas', res.totales.pagoPacientes, res.totales.aseguradoras, res.totales.facturado]);
   w.tabla(headers, rows, formatos, total);
 
-  w.subtitulo('Liquidación');
+  w.subtitulo('Resumen');
   w.pares([
     ['Consultas atendidas', ub.consultas, '0'],
     ['Total facturado', ub.facturado || 0, MONEDA],
@@ -1476,7 +1477,7 @@ function reporteSede_(w, regs, cats, opc) {
   w.destacado('Monto a pagar' + (u.encargado ? ' a ' + u.encargado : ''), ub.comision || 0, MONEDA);
 }
 
-/** Liquidación de una persona que cobra en una o varias ubicaciones (p. ej. Andrea: Escazú + Domicilio). */
+/** Reporte de una persona que cobra en una o varias ubicaciones (p. ej. Andrea: Escazú + Domicilio). */
 function reporteEncargado_(w, regs, cats, opc) {
   const cfgUbic = configUbicaciones_(cats);
   const ubics = cats.ubicaciones.filter(function (u) { return u.encargado === opc.filtro; });
@@ -1663,13 +1664,14 @@ function escritor_(sh) {
         fila++;
       }
       sh.getRange(inicio, 1, fila - inicio, nc)
+        .setHorizontalAlignment('center').setVerticalAlignment('middle')
         .setBorder(true, true, true, true, false, true, COLOR.linea, SpreadsheetApp.BorderStyle.SOLID);
       fila++;
     },
     pares: function (pares) {
       pares.forEach(function (p) {
         sh.getRange(fila, 1).setValue(p[0]).setFontFamily(fuente).setFontColor(COLOR.oscuro);
-        sh.getRange(fila, 2).setNumberFormat(p[2] || '@').setValue(p[1]).setFontFamily(fuente).setHorizontalAlignment('right');
+        sh.getRange(fila, 2).setNumberFormat(p[2] || '@').setValue(p[1]).setFontFamily(fuente).setHorizontalAlignment('center');
         fila++;
       });
     },
@@ -1677,7 +1679,7 @@ function escritor_(sh) {
       sh.getRange(fila, 1, 1, 2).setBackground(COLOR.amarilloSuave).setFontWeight('bold')
         .setFontFamily('Poppins').setFontColor(COLOR.oscuro);
       sh.getRange(fila, 1).setValue(etiqueta);
-      sh.getRange(fila, 2).setNumberFormat(formato).setValue(valor).setHorizontalAlignment('right');
+      sh.getRange(fila, 2).setNumberFormat(formato).setValue(valor).setHorizontalAlignment('center');
       fila += 2;
     },
     cerrar: function () {

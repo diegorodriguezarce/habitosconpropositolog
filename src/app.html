@@ -701,9 +701,9 @@
     S.cats.ubicaciones.forEach((u) => { if (u.encargado && personasPago.indexOf(u.encargado) < 0) personasPago.push(u.encargado); });
     personasPago.forEach((p) => {
       const sedes = S.cats.ubicaciones.filter((u) => u.encargado === p).map((u) => u.nombre).join(' + ');
-      ops.push(['encargado|' + p, 'Liquidación de ' + p + ' (' + sedes + ')']);
+      ops.push(['encargado|' + p, 'Reporte de ' + p + ' (' + sedes + ')']);
     });
-    S.cats.ubicaciones.forEach((u) => ops.push(['sede|' + u.nombre, 'Liquidación por sede · ' + u.nombre]));
+    S.cats.ubicaciones.forEach((u) => ops.push(['sede|' + u.nombre, 'Reporte por sede · ' + u.nombre]));
     S.cats.aseguradoras.forEach((a) => ops.push(['aseguradora|' + a.nombre, 'Cobro a aseguradora · ' + a.nombre]));
     $('#expTipo').innerHTML = ops.map((o) => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>').join('');
   }

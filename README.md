@@ -10,7 +10,7 @@ App web (Google Apps Script + Google Sheets) para que Moni registre cada consult
 - **Citas del día**: con ‹ ›, el calendario o **Hoy** se cambia de día; cada cita tiene **✕ Cancelada / no vino** para marcarla sin registrarla.
 - **Virtual**: ubicación con su propio calendario (Ubicaciones → Calendario), sin tarifa (el monto se digita) y sin comisión.
 - **Recientes**: los últimos 10 registros, editables o eliminables.
-- **Reportes**: totales del mes por ubicación con la parte de la sede y la de Moni (Escazú 40/60 con Andrea R., Curridabat 40/60 con Raquel D., Domicilio 20/80 con Andrea R.), por aseguradora, por tipo de cita y por forma de pago. Se exportan a una hoja nueva en Drive (general, liquidación por persona —solo el resumen por sede—, por sede o cobro a aseguradora) y se descargan en PDF o Excel.
+- **Reportes**: totales del mes por ubicación con la parte de la sede y la de Moni (Escazú 40/60 con Andrea R., Curridabat 40/60 con Raquel D., Domicilio 20/80 con Andrea R.), por aseguradora, por tipo de cita y por forma de pago. Se exportan a una hoja nueva en Drive (general, por persona —resumen por sede, conteo por tipo de cita y con seguro—, por sede o cobro a aseguradora) y se descargan en PDF o Excel.
 
 Solo la usa la administradora: la app corre con su cuenta y nadie más tiene acceso.
 
