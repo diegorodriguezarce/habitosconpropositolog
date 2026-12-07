@@ -7,7 +7,7 @@
  */
 
 /** Versión del código: se ve al pie de la app. Subirla en cada cambio (ver ACTUALIZAR.md). */
-const VERSION_APP = '1.8';
+const VERSION_APP = '1.9';
 
 const TZ = 'America/Costa_Rica';
 
@@ -1498,6 +1498,25 @@ function reporteEncargado_(w, regs, cats, opc) {
     ['@', '0', MONEDA, '0.##%', MONEDA],
     ['Total', tot.consultas, tot.facturado, '', tot.comision]);
   w.destacado('Total a pagar a ' + opc.filtro, tot.comision, MONEDA);
+
+  // Conteo de consultas por tipo de cita en cada sede.
+  const porTipo = {};
+  filas.forEach(function (r) {
+    const t = r.tipo || '(sin tipo)';
+    if (!porTipo[t]) porTipo[t] = { nombre: t, sedes: {}, total: 0 };
+    porTipo[t].sedes[r.ubicacion] = (porTipo[t].sedes[r.ubicacion] || 0) + 1;
+    porTipo[t].total++;
+  });
+  const tipos = ordenar_(porTipo, cats.tipos.map(function (t) { return t.nombre; }));
+  if (tipos.length) {
+    w.subtitulo('Consultas por tipo de cita');
+    w.tabla(['Tipo de cita'].concat(nombresU, ['Total']),
+      tipos.map(function (t) {
+        return [t.nombre].concat(nombresU.map(function (n) { return t.sedes[n] || 0; }), [t.total]);
+      }),
+      ['@'].concat(nombresU.map(function () { return '0'; }), ['0']),
+      ['Total'].concat(porSede.map(function (u) { return u.consultas; }), [tot.consultas]));
+  }
 }
 
 function reporteAseguradora_(w, regs, opc) {

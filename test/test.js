@@ -329,7 +329,9 @@ prueba('exportar reportes: general, sede, colaboradora y aseguradora', () => {
     [{ tipo: 'general' }, ['Monto para Moni', '98700', '"Comisiones",50800']],
     [{ tipo: 'sede', filtro: 'Curridabat' }, ['Monto a pagar a Raquel D.', '12000', 'Monto para Moni', '18000']],
     [{ tipo: 'encargado', filtro: 'Andrea R.' }, ['Resumen por sede', '["Escazú",2,74500,0.4,29800', '["Domicilio",2,45000,0.2,9000',
-      '["Total",4,119500,"",38800', 'Total a pagar a Andrea R.']],
+      '["Total",4,119500,"",38800', 'Total a pagar a Andrea R.', 'Consultas por tipo de cita',
+      '["Tipo de cita","Escazú","Domicilio","Total"', '["Primera vez",1,0,1', '["Control",1,0,1', '["Pareja control",0,2,2',
+      '["Total",2,2,4']],
     [{ tipo: 'aseguradora', filtro: 'Sana Sana' }, ['"B"', '8500', 'Total a cobrar a Sana Sana']],
   ];
   casos.forEach(([opc, esperado], i) => {
