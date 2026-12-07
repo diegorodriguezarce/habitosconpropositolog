@@ -7,7 +7,7 @@
  */
 
 /** Versión del código: se ve al pie de la app. Subirla en cada cambio (ver ACTUALIZAR.md). */
-const VERSION_APP = '1.4';
+const VERSION_APP = '1.5';
 
 const TZ = 'America/Costa_Rica';
 
