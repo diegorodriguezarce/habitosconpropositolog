@@ -290,6 +290,11 @@ prueba('reporte del mes: parte de cada sede, de Moni y por colaboradora', () => 
   assert.strictEqual(ctx.getReporteMes('2026-10').totales.porCobrar, 0);
 });
 
+prueba('montos escritos a mano en la hoja como texto', () => {
+  const ctx = nuevoEntorno();
+  igual(['35.000', '35,000', '₡ 35 000', '1.250.000', 35000, '', 'abc'].map(ctx.num_), [35000, 35000, 35000, 1250000, 35000, 0, 0]);
+});
+
 prueba('exportar reportes: general, sede, colaboradora y aseguradora', () => {
   const ctx = nuevoEntorno();
   mesDeEjemplo(ctx);

@@ -7,7 +7,7 @@
  */
 
 /** Versión del código: se ve al pie de la app. Subirla en cada cambio (ver ACTUALIZAR.md). */
-const VERSION_APP = '1.5';
+const VERSION_APP = '1.6';
 
 const TZ = 'America/Costa_Rica';
 
@@ -1836,7 +1836,11 @@ function monto_(v) {
 /** Número leído de una celda (tolerante). */
 function num_(v) {
   if (typeof v === 'number') return v;
-  const n = Number(String(v == null ? '' : v).replace(/[₡\s,]/g, ''));
+  let t = String(v == null ? '' : v).replace(/[₡\s]/g, '');
+  // Miles con punto o coma escritos como texto: "35.000", "35,000", "1.250.000".
+  if (/^-?\d{1,3}([.,]\d{3})+$/.test(t)) t = t.replace(/[.,]/g, '');
+  else t = t.replace(/,/g, '.');
+  const n = Number(t);
   return isFinite(n) ? n : 0;
 }
 
