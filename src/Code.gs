@@ -7,7 +7,7 @@
  */
 
 /** Versión del código: se ve al pie de la app. Subirla en cada cambio (ver ACTUALIZAR.md). */
-const VERSION_APP = '1.9';
+const VERSION_APP = '1.10';
 
 const TZ = 'America/Costa_Rica';
 
@@ -1516,6 +1516,25 @@ function reporteEncargado_(w, regs, cats, opc) {
       }),
       ['@'].concat(nombresU.map(function () { return '0'; }), ['0']),
       ['Total'].concat(porSede.map(function (u) { return u.consultas; }), [tot.consultas]));
+  }
+
+  // Cuántas consultas fueron con seguro (p. ej. Sana Sana), por sede.
+  const porAseg = {};
+  filas.forEach(function (r) {
+    if (!r.conSeguro) return;
+    const a = r.aseguradora || '(sin aseguradora)';
+    if (!porAseg[a]) porAseg[a] = { nombre: a, sedes: {}, total: 0 };
+    porAseg[a].sedes[r.ubicacion] = (porAseg[a].sedes[r.ubicacion] || 0) + 1;
+    porAseg[a].total++;
+  });
+  const asegs = ordenar_(porAseg, cats.aseguradoras.map(function (a) { return a.nombre; }));
+  if (asegs.length) {
+    w.subtitulo('Consultas con seguro');
+    w.tabla(['Aseguradora'].concat(nombresU, ['Total']),
+      asegs.map(function (a) {
+        return [a.nombre].concat(nombresU.map(function (n) { return a.sedes[n] || 0; }), [a.total]);
+      }),
+      ['@'].concat(nombresU.map(function () { return '0'; }), ['0']), null);
   }
 }
 
