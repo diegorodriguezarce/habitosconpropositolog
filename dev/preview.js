@@ -31,8 +31,8 @@ const shim = `
   g({ fecha: f(Math.min(dia, 6)), hora: '11:00', paciente: 'Mariana Ulate', tipo: 'Mediciones', ubicacion: 'Escazú', pago1: 14000 });
   g({ fecha: f(Math.min(dia, 7)), hora: '15:00', paciente: 'Andrés Brenes', tipo: 'Control', ubicacion: 'Domicilio', descuento: 'VOLK', pago1: 27000 });
   g({ fecha: f(Math.min(dia, 8)), hora: '16:00', paciente: 'Gabriela Chaves', tipo: 'Primera vez', ubicacion: 'Curridabat', pago1: 40000, forma1: 'Tarjeta' });
-  g({ fecha: f(dia), hora: '17:00', paciente: 'Sebastián Rojas', paciente2: 'Paula Jiménez', tipo: 'Pareja control',
-    ubicacion: 'Escazú', dosPagos: true, pago1: 32000, pago2: 32000, forma2: 'Tarjeta' });
+  g({ fecha: f(dia), hora: '17:00', paciente: 'Sebastián Rojas', tipo: 'Pareja control',
+    ubicacion: 'Escazú', pago1: 32000 });
 
   // google.script.run simulado (asíncrono y con la misma restricción de no devolver Date)
   function revisar(o, ruta) {

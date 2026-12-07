@@ -72,11 +72,7 @@
             <input type="text" id="paciente" list="listaPacientes" placeholder="Nombre y apellidos" autocapitalize="words">
             <small class="ayuda" id="infoPaciente"></small>
           </label>
-          <label class="campo oculto" id="grupoPaciente2">
-            <span>Viene con <em>(opcional, solo de referencia)</em></span>
-            <input type="text" id="paciente2" list="listaPacientes" placeholder="Nombre de la pareja" autocapitalize="words">
-            <small class="ayuda">Cada persona se registra por separado, con la tarifa por persona.</small>
-          </label>
+          <small class="ayuda oculto" id="ayudaPareja">Cita de pareja: cada persona se registra por separado, con la tarifa por persona.</small>
           <datalist id="listaPacientes"></datalist>
         </div>
 
@@ -126,21 +122,6 @@
             <div class="campo">
               <span>Forma de pago</span>
               <div class="chips chips-sm" data-name="forma1"></div>
-            </div>
-          </div>
-          <!-- Solo aparece al editar un registro viejo que ya tiene segundo pago. -->
-          <label class="switch oculto" id="switchDosPagos">
-            <input type="checkbox" id="dosPagos">
-            <span class="switch-ui" aria-hidden="true"></span>
-            <span id="lblDosPagos">Dividir en dos pagos</span>
-          </label>
-          <div class="pago oculto" id="grupoPago2">
-            <label class="campo"><span id="lblPago2">Segundo pago</span>
-              <div class="monto"><input type="number" id="pago2" inputmode="numeric" min="0" step="1" placeholder="0"></div>
-            </label>
-            <div class="campo">
-              <span>Forma de pago</span>
-              <div class="chips chips-sm" data-name="forma2"></div>
             </div>
           </div>
           <p class="aviso oculto" id="avisoMonto"></p>

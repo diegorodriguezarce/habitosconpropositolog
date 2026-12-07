@@ -51,6 +51,7 @@
     appendRow(arr) { this._d[this.getLastRow()] = arr.slice(); return this; },
     deleteRow(f) { this._d.splice(f - 1, 1); return this; },
     deleteRows(f, n) { this._d.splice(f - 1, n); return this; },
+    deleteColumn(c) { this._d.forEach((r) => { if (r) r.splice(c - 1, 1); }); return this; },
     getBandings() { return []; },
     isSheetHidden() { return !!this._oculta; },
     hideSheet() { this._oculta = true; return this; },

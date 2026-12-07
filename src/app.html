@@ -91,7 +91,6 @@
   const tipoActual = () => S.cats.tipos.find((t) => t.nombre === getChip('tipo'));
   const esPareja = () => !!(tipoActual() && tipoActual().pareja);
   const conSeguro = () => getChip('conSeguro') === 'Sí';
-  const dosPagos = () => $('#dosPagos').checked;
   const val = (id) => $('#' + id).value;
   const num = (id) => { const v = val(id); return v === '' ? 0 : Math.max(0, Math.round(Number(v)) || 0); };
 
@@ -146,7 +145,6 @@
     if (tipoBtn && tipoBtn.disabled) {
       setChip('tipo', '');
       $('#pago1').value = '';
-      $('#pago2').value = '';
       toast(tipoBtn.dataset.value + ' no se ofrece en ' + ubic, 'error');
     }
 
@@ -165,19 +163,10 @@
     $('#grupoDescuentoOtro').classList.toggle('oculto', !esDescuentoOtro());
   }
 
-  /** Reparte el monto esperado en uno o dos pagos (o redistribuye lo ya digitado). */
+  /** Pone el monto esperado (tarifa − descuento, o total con seguro − aseguradora). */
   function repartirPagos() {
-    let m = esperadoPaciente();
-    if (m === null) m = num('pago1') + (dosPagos() ? num('pago2') : 0) || null;
-    if (m === null) { actualizarResumen(); return; }
-    if (dosPagos()) {
-      const a = Math.round(m / 2);
-      $('#pago1').value = a;
-      $('#pago2').value = m - a;
-    } else {
-      $('#pago1').value = m;
-      $('#pago2').value = '';
-    }
+    const m = esperadoPaciente();
+    if (m !== null) $('#pago1').value = m;
     actualizarResumen();
   }
 
@@ -185,21 +174,12 @@
     aplicarReglasUbicacion();
     const pareja = esPareja();
     const seguro = conSeguro();
-    const dos = dosPagos();
 
-    $('#grupoPaciente2').classList.toggle('oculto', !pareja);
+    $('#ayudaPareja').classList.toggle('oculto', !pareja);
     $('#tituloPacientes').textContent = pareja ? 'Paciente (cita de pareja)' : 'Paciente';
     $('#lblPaciente').textContent = 'Nombre completo';
     $('#bloqueSeguro').classList.toggle('oculto', !seguro);
-    $('#grupoPago2').classList.toggle('oculto', !dos);
-    $('#lblDosPagos').textContent = 'Dividir en dos pagos';
-
-    if (dos) {
-      $('#lblPago1').textContent = 'Primer pago';
-      $('#lblPago2').textContent = 'Segundo pago';
-    } else {
-      $('#lblPago1').textContent = seguro ? 'Paga el paciente' : 'Monto';
-    }
+    $('#lblPago1').textContent = seguro ? 'Paga el paciente' : 'Monto';
 
     const tipo = getChip('tipo');
     const ubic = getChip('ubicacion');
@@ -220,17 +200,17 @@
   }
 
   function actualizarResumen() {
-    const paciente = num('pago1') + (dosPagos() ? num('pago2') : 0);
+    const paciente = num('pago1');
     const aseg = conSeguro() ? num('montoAseguradora') : 0;
     $('#resumenTotal').textContent = colones(paciente + aseg);
     $('#resumenDet').textContent = aseg ? 'Paciente ' + colones(paciente) + ' · Seguro ' + colones(aseg) : 'Total facturado';
 
     const esperado = esperadoPaciente();
     const aviso = $('#avisoMonto');
-    const hayMonto = val('pago1') !== '' || (dosPagos() && val('pago2') !== '');
+    const hayMonto = val('pago1') !== '';
     if (esperado !== null && hayMonto && paciente !== esperado) {
       aviso.textContent = conSeguro()
-        ? 'Los pagos (' + colones(paciente) + ') + aseguradora (' + colones(aseg) + ') no suman el total con seguro (' + colones(num('totalSeguro')) + ').'
+        ? 'El pago (' + colones(paciente) + ') + aseguradora (' + colones(aseg) + ') no suman el total con seguro (' + colones(num('totalSeguro')) + ').'
         : 'El monto (' + colones(paciente) + ') es distinto al esperado (' + colones(esperado) + '). Se guarda lo que digitó.';
       aviso.classList.remove('oculto');
     } else {
@@ -313,7 +293,6 @@
     if (ev.registrado && !(await confirmar('Esta cita ya está registrada. ¿Registrarla otra vez?', 'Registrar otra vez'))) return;
     if (ev.hora) $('#hora').value = ev.hora;
     if (ev.paciente) $('#paciente').value = ev.paciente;
-    $('#paciente2').value = ev.paciente2 || '';
     if (ev.tipo) { setChip('tipo', ev.tipo); S.tipoManual = true; }
     if (ev.ubicacion) setChip('ubicacion', ev.ubicacion);
     S.eventoSel = ev.id;
@@ -471,13 +450,11 @@
   /* ───────── Guardar / editar ───────── */
   function recolectar() {
     const seguro = conSeguro();
-    const dos = dosPagos();
     return {
       id: S.editId || '',
       fecha: val('fecha'),
       hora: val('hora'),
       paciente: val('paciente').trim(),
-      paciente2: esPareja() ? val('paciente2').trim() : '',
       tipo: getChip('tipo'),
       ubicacion: getChip('ubicacion'),
       conSeguro: seguro,
@@ -486,11 +463,8 @@
       montoDescuento: esDescuentoOtro() ? num('montoDescuentoOtro') : '',
       montoAseguradora: seguro ? num('montoAseguradora') : 0,
       estadoAseguradora: seguro ? getChip('estado') : '',
-      dosPagos: dos,
       pago1: num('pago1'),
       forma1: getChip('forma1'),
-      pago2: dos ? num('pago2') : 0,
-      forma2: dos ? getChip('forma2') : '',
       notas: val('notas').trim(),
       eventoId: S.eventoSel || '',
     };
@@ -507,7 +481,6 @@
     if (d.conSeguro && !d.aseguradora) marca('.chips[data-name=aseguradora]', 'aseguradora');
     if (val('pago1') === '') marca('#pago1', 'monto');
     if (d.pago1 > 0 && !d.forma1) marca('.chips[data-name=forma1]', 'forma de pago');
-    if (d.dosPagos && d.pago2 > 0 && !d.forma2) marca('.chips[data-name=forma2]', 'forma del 2.º pago');
     if (d.descuento === OTRO && !d.montoDescuento) marca('#montoDescuentoOtro', 'monto del descuento');
     return faltan;
   }
@@ -550,9 +523,8 @@
     const fecha = val('fecha');
     const ubic = getChip('ubicacion');
     $('#form').reset();
-    $('#switchDosPagos').classList.add('oculto');
     $$('.error').forEach((x) => x.classList.remove('error'));
-    ['tipo', 'ubicacion', 'aseguradora', 'estado', 'forma1', 'forma2'].forEach((n) => setChip(n, ''));
+    ['tipo', 'ubicacion', 'aseguradora', 'estado', 'forma1'].forEach((n) => setChip(n, ''));
     setChip('conSeguro', 'No');
     setChip('descuento', 'Ninguno');
     $('#fecha').value = mantener && fecha ? fecha : iso(new Date());
@@ -579,7 +551,6 @@
     $('#fecha').value = reg.fecha;
     $('#hora').value = reg.hora;
     $('#paciente').value = reg.paciente;
-    $('#paciente2').value = reg.paciente2;
     setChip('tipo', reg.tipo);
     setChip('ubicacion', reg.ubicacion);
     setChip('conSeguro', reg.conSeguro ? 'Sí' : 'No');
@@ -592,12 +563,8 @@
       $('#montoAseguradora').value = reg.montoAseguradora;
       setChip('estado', reg.estadoAseguradora || 'Pendiente');
     }
-    const dos = reg.pago2 > 0 || !!reg.forma2;
-    $('#dosPagos').checked = dos;
-    $('#switchDosPagos').classList.toggle('oculto', !dos);
     $('#pago1').value = reg.pago1;
     setChip('forma1', reg.forma1);
-    if (dos) { $('#pago2').value = reg.pago2; setChip('forma2', reg.forma2); }
     $('#notas').value = reg.notas;
     $('#tituloForm').textContent = 'Editar';
     $('#btnGuardar').textContent = 'Guardar cambios';
@@ -633,12 +600,11 @@
     const el = $('#listaRecientes');
     if (!S.recientes.length) { el.innerHTML = '<p class="vacio">Todavía no hay registros.</p>'; return; }
     el.innerHTML = S.recientes.map((r, i) => {
-      const formas = [r.forma1, r.forma2].filter(Boolean).join(' + ');
+      const formas = r.forma1 || '';
       return '<button type="button" class="reg" data-i="' + i + '">' +
         '<span class="reg-fecha">' + esc(fechaCorta(r.fecha)) + (r.hora ? ' · ' + esc(r.hora) : '') +
           '<span class="tag">' + esc(r.ubicacion) + '</span></span>' +
-        '<span class="reg-nombre">' + esc(r.paciente) +
-          (r.paciente2 ? (r.pago2 > 0 ? ' y ' : ' · con ') + esc(r.paciente2) : '') + '</span>' +
+        '<span class="reg-nombre">' + esc(r.paciente) + '</span>' +
         '<span class="reg-meta">' + esc(r.tipo) + (formas ? ' · ' + esc(formas) : '') +
           (r.conSeguro ? '<span class="tag ' + esc(r.estadoAseguradora) + '">' + esc(r.aseguradora) + ' · ' + esc(r.estadoAseguradora) + '</span>' : '') +
           (r.descuento ? '<span class="tag desc">' + esc(r.descuento) + '</span>' : '') +
@@ -680,7 +646,7 @@
     const t = r.totales;
     $('#repEtiqueta').textContent = r.etiqueta;
     $('#kpis').innerHTML = [
-      ['Total facturado', colones(t.facturado), t.consultas + ' consultas · ' + t.personas + ' personas', true],
+      ['Total facturado', colones(t.facturado), t.consultas + ' consultas', true],
       ['Para ' + S.nutri, colones(t.neto), 'después de pagar comisiones'],
       ['Comisiones', colones(t.comisiones), t.descuentos ? 'Descuentos dados: ' + colones(t.descuentos) : 'según % de cada sede'],
       ['Por cobrar a aseguradoras', colones(t.porCobrar), 'pendiente + facturado'],
@@ -788,11 +754,9 @@
     $('#fecha').addEventListener('change', cargarEventos);
     $('#paciente').addEventListener('change', () => { revisarPaciente(); actualizarVista(); });
     $('#paciente').addEventListener('input', () => { if (!val('paciente')) revisarPaciente(); });
-    $('#paciente2').addEventListener('input', actualizarVista);
     ['totalSeguro', 'montoAseguradora'].forEach((id) => $('#' + id).addEventListener('input', repartirPagos));
     $('#montoDescuentoOtro').addEventListener('input', () => { actualizarVista(); repartirPagos(); });
-    ['pago1', 'pago2'].forEach((id) => $('#' + id).addEventListener('input', actualizarResumen));
-    $('#dosPagos').addEventListener('change', () => { actualizarVista(); repartirPagos(); });
+    $('#pago1').addEventListener('input', actualizarResumen);
     $('#btnExportar').addEventListener('click', exportar);
     $('#pendTodos').addEventListener('change', (e) => {
       S.pendSel = new Set(e.target.checked ? S.pendientes.map((x) => x.id) : []);
@@ -817,7 +781,6 @@
       actualizarVista();
       if (!conSeguro() && getChip('tipo') && getChip('ubicacion') && tarifaActual() === null) {
         $('#pago1').value = '';
-        $('#pago2').value = '';
       }
       repartirPagos();
     };
@@ -828,7 +791,7 @@
         const aqui = aseguradorasAqui();
         if (!getChip('aseguradora') && aqui.length === 1) elegirAseguradora(aqui[0].nombre);
         if (!getChip('estado')) setChip('estado', 'Pendiente');
-        if (val('totalSeguro') === '') { $('#pago1').value = ''; $('#pago2').value = ''; }
+        if (val('totalSeguro') === '') $('#pago1').value = '';
       }
       actualizarVista();
       repartirPagos();
@@ -842,7 +805,6 @@
     });
     chips('estado', c.estados);
     chips('forma1', c.formas);
-    chips('forma2', c.formas);
     setChip('conSeguro', 'No');
     setChip('descuento', 'Ninguno');
   }

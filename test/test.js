@@ -58,7 +58,7 @@ prueba('setup crea las hojas con tarifas, comisiones, seguro y descuento inicial
     ['Mediciones', 14000, 'No aplica', 12000],
   ]);
   const reg = hoja(ctx, 'Registros');
-  assert.strictEqual(reg.getRange(1, 1, 1, reg.getLastColumn()).getValues()[0].length, 24);
+  assert.strictEqual(reg.getRange(1, 1, 1, reg.getLastColumn()).getValues()[0].length, 21);
   assert.strictEqual(hoja(ctx, 'Config').getLastRow(), 9, 'Config no debe duplicar claves');
   igual(hoja(ctx, 'Formas de pago').getRange(2, 1, 2, 1).getValues(), [['SINPE'], ['Tarjeta']]);
   igual(hoja(ctx, 'Ubicaciones').getRange(2, 1, 3, 3).getValues(), [
@@ -131,7 +131,7 @@ prueba('consulta simple: fecha real, hora texto, tarifa de lista', () => {
   assert.strictEqual(r.registro.hora, '08:05');
   assert.strictEqual(r.registro.totalFacturado, 35000);
   assert.strictEqual(r.registro.tarifa, 35000);
-  const fila = hoja(ctx, 'Registros').getRange(2, 1, 1, 24).getValues()[0];
+  const fila = hoja(ctx, 'Registros').getRange(2, 1, 1, 21).getValues()[0];
   assert.ok(Object.prototype.toString.call(fila[1]) === '[object Date]', 'Fecha debe guardarse como fecha');
   assert.strictEqual(fila[1].getDate(), 13);
   assert.strictEqual(fila[col(ctx, 'Con seguro') - 1], 'No');
@@ -139,20 +139,43 @@ prueba('consulta simple: fecha real, hora texto, tarifa de lista', () => {
   assert.strictEqual(r.pacientes[0].n, 'María Fernández');
 });
 
-prueba('pareja: cada persona por separado, tarifa por persona, "viene con" opcional', () => {
+prueba('pareja: cada persona en su propio registro, con la tarifa por persona y un solo pago', () => {
   const ctx = nuevoEntorno();
   const ana = ctx.guardarRegistro({
-    fecha: '2026-10-14', paciente: 'Ana Solís', paciente2: 'Luis Mora', tipo: 'Pareja primera vez', ubicacion: 'Curridabat',
+    fecha: '2026-10-14', paciente: 'Ana Solís', tipo: 'Pareja primera vez', ubicacion: 'Curridabat',
     pago1: 35000, forma1: 'SINPE',
   }).registro;
-  igual([ana.tarifa, ana.totalFacturado, ana.paciente2], [35000, 35000, 'Luis Mora']);
-  // La otra persona, sin "viene con"
-  const luis = ctx.guardarRegistro({
+  igual([ana.tarifa, ana.totalFacturado], [35000, 35000]);
+  assert.ok(!('paciente2' in ana) && !('pago2' in ana) && !('forma2' in ana));
+  ctx.guardarRegistro({
     fecha: '2026-10-14', paciente: 'Luis Mora', tipo: 'Pareja primera vez', ubicacion: 'Curridabat', pago1: 35000, forma1: 'Tarjeta',
-  }).registro;
-  igual([luis.tarifa, luis.paciente2], [35000, '']);
+  });
   const r = ctx.getReporteMes('2026-10');
-  igual([r.totales.consultas, r.totales.personas, r.totales.facturado], [2, 2, 70000]);
+  igual([r.totales.consultas, r.totales.facturado], [2, 70000]);
+  igual(r.formas.map((f) => [f.nombre, f.monto]), [['SINPE', 35000], ['Tarjeta', 35000]]);
+  // La hoja ya no tiene las columnas de segunda persona ni segundo pago
+  const reg = hoja(ctx, 'Registros');
+  const cab = reg.getRange(1, 1, 1, reg.getLastColumn()).getValues()[0];
+  ['Paciente 2', 'Pago 2', 'Forma de pago 2'].forEach((h) => assert.ok(cab.indexOf(h) < 0, 'sobra ' + h));
+});
+
+prueba('reparar hojas: quita Paciente 2 / Pago 2 / Forma de pago 2 vacías y deja las que tienen datos', () => {
+  const ctx = nuevoEntorno();
+  ctx.guardarRegistro({ fecha: '2026-10-14', paciente: 'Ana', tipo: 'Control', ubicacion: 'Escazú', pago1: 35000, forma1: 'SINPE' });
+  const reg = hoja(ctx, 'Registros');
+  const n = reg.getLastColumn();
+  // Como una hoja de una versión anterior: con las tres columnas viejas al final
+  reg.getRange(1, n + 1, 1, 3).setValues([['Paciente 2', 'Pago 2', 'Forma de pago 2']]);
+  reg.getRange(2, n + 2).setValue(5000);
+  ctx.setup();
+  let cab = reg.getRange(1, 1, 1, reg.getLastColumn()).getValues()[0];
+  igual(['Paciente 2', 'Pago 2', 'Forma de pago 2'].map((h) => cab.indexOf(h) >= 0), [false, true, false]);
+  assert.strictEqual(ctx.getRecientes(1)[0].pago1, 35000, 'los datos no se mueven');
+  reg.getRange(2, cab.indexOf('Pago 2') + 1).setValue('');
+  ctx.setup();
+  cab = reg.getRange(1, 1, 1, reg.getLastColumn()).getValues()[0];
+  assert.ok(cab.indexOf('Pago 2') < 0);
+  igual([ctx.getRecientes(1)[0].paciente, ctx.getRecientes(1)[0].totalFacturado], ['Ana', 35000]);
 });
 
 prueba('Sana Sana: 16 000 paciente + 8 500 aseguradora, solo en Escazú y no en pareja ni Mediciones', () => {
@@ -165,7 +188,7 @@ prueba('Sana Sana: 16 000 paciente + 8 500 aseguradora, solo en Escazú y no en 
   assert.throws(() => ctx.guardarRegistro(Object.assign({ ubicacion: 'Curridabat' }, base)), /solo aplica en Escazú/);
   assert.throws(() => ctx.guardarRegistro(Object.assign({}, base, { ubicacion: 'Escazú', tipo: 'Mediciones' })),
     /Sana Sana no aplica a Mediciones/);
-  assert.throws(() => ctx.guardarRegistro(Object.assign({}, base, { ubicacion: 'Escazú', tipo: 'Pareja control', paciente2: 'Y' })),
+  assert.throws(() => ctx.guardarRegistro(Object.assign({}, base, { ubicacion: 'Escazú', tipo: 'Pareja control' })),
     /Sana Sana no aplica a Pareja control/);
   ctx.guardarRegistro(Object.assign({}, base, { ubicacion: 'Escazú', tipo: 'Primera vez' }));
 });
@@ -251,8 +274,8 @@ function mesDeEjemplo(ctx) {
   g({ fecha: '2026-10-01', paciente: 'A', tipo: 'Primera vez', ubicacion: 'Escazú', pago1: 50000 });
   g({ fecha: '2026-10-02', paciente: 'B', tipo: 'Control', ubicacion: 'Escazú', pago1: 16000, conSeguro: true, aseguradora: 'Sana Sana', montoAseguradora: 8500 });
   g({ fecha: '2026-10-03', paciente: 'C', tipo: 'Control', ubicacion: 'Curridabat', pago1: 30000, forma1: 'Tarjeta' });
-  g({ fecha: '2026-10-04', paciente: 'D', paciente2: 'E', tipo: 'Pareja control', ubicacion: 'Domicilio', descuento: 'VOLK',
-    dosPagos: true, pago1: 22500, pago2: 22500, forma2: 'Tarjeta' });
+  g({ fecha: '2026-10-04', paciente: 'D', tipo: 'Pareja control', ubicacion: 'Domicilio', descuento: 'VOLK', pago1: 22500 });
+  g({ fecha: '2026-10-04', paciente: 'E', tipo: 'Pareja control', ubicacion: 'Domicilio', descuento: 'VOLK', pago1: 22500, forma1: 'Tarjeta' });
   g({ fecha: '2026-11-01', paciente: 'F', tipo: 'Control', ubicacion: 'Escazú', pago1: 99999 });
 }
 
@@ -263,7 +286,7 @@ prueba('reporte del mes: parte de cada sede, de Moni y por colaboradora', () => 
   sinFechas(r);
   assert.strictEqual(r.etiqueta, 'Octubre 2026');
   const t = r.totales;
-  igual([t.consultas, t.personas, t.facturado, t.descuentos, t.porCobrar], [4, 5, 149500, 2500, 8500]);
+  igual([t.consultas, t.facturado, t.descuentos, t.porCobrar], [5, 149500, 5000, 8500]);
   igual(r.ubicaciones.map((u) => [u.nombre, u.facturado, u.comision, u.nutricionista]), [
     ['Escazú', 74500, 29800, 44700],
     ['Curridabat', 30000, 12000, 18000],
@@ -272,7 +295,7 @@ prueba('reporte del mes: parte de cada sede, de Moni y por colaboradora', () => 
   assert.strictEqual(t.comisiones, 50800);
   assert.strictEqual(t.neto, 98700);
   igual(r.encargados.map((e) => [e.nombre, e.ubicaciones, e.consultas, e.comision]), [
-    ['Andrea R.', ['Escazú', 'Domicilio'], 3, 38800],
+    ['Andrea R.', ['Escazú', 'Domicilio'], 4, 38800],
     ['Raquel D.', ['Curridabat'], 1, 12000],
   ]);
   igual(r.formas.map((f) => [f.nombre, f.monto]), [['SINPE', 88500], ['Tarjeta', 52500]]);
@@ -305,8 +328,8 @@ prueba('exportar reportes: general, sede, colaboradora y aseguradora', () => {
   const casos = [
     [{ tipo: 'general' }, ['Monto para Moni', '98700', '"Comisiones",50800']],
     [{ tipo: 'sede', filtro: 'Curridabat' }, ['Monto a pagar a Raquel D.', '12000', 'Monto para Moni', '18000']],
-    [{ tipo: 'encargado', filtro: 'Andrea R.' }, ['Resumen por sede', '["Escazú",2,74500,0.4,29800', '["Domicilio",1,45000,0.2,9000',
-      '["Total",3,119500,"",38800', 'Total a pagar a Andrea R.']],
+    [{ tipo: 'encargado', filtro: 'Andrea R.' }, ['Resumen por sede', '["Escazú",2,74500,0.4,29800', '["Domicilio",2,45000,0.2,9000',
+      '["Total",4,119500,"",38800', 'Total a pagar a Andrea R.']],
     [{ tipo: 'aseguradora', filtro: 'Sana Sana' }, ['"B"', '8500', 'Total a cobrar a Sana Sana']],
   ];
   casos.forEach(([opc, esperado], i) => {
@@ -359,11 +382,11 @@ prueba('eventos de Google: sugerencias de paciente, tipo y ubicación', () => {
   assert.strictEqual(error, '');
   sinFechas(eventos);
   const por = (h) => eventos.find((e) => e.hora === h);
-  igual(pick(por('08:00')), { paciente: 'María Fernández', paciente2: '', tipo: 'Control', ubicacion: 'Escazú' });
-  igual(pick(por('09:30')), { paciente: 'Laura Jiménez', paciente2: '', tipo: 'Primera vez', ubicacion: 'Escazú' });
-  igual(pick(por('11:00')), { paciente: 'Ana Solís', paciente2: 'Luis Mora', tipo: 'Pareja primera vez', ubicacion: 'Curridabat' });
-  igual(pick(por('14:00')), { paciente: 'Sofía Rojas', paciente2: '', tipo: 'Control', ubicacion: 'Curridabat' });
-  igual(pick(por('16:00')), { paciente: 'Carlos Vargas', paciente2: '', tipo: 'Mediciones', ubicacion: 'Domicilio' });
+  igual(pick(por('08:00')), { paciente: 'María Fernández', tipo: 'Control', ubicacion: 'Escazú' });
+  igual(pick(por('09:30')), { paciente: 'Laura Jiménez', tipo: 'Primera vez', ubicacion: 'Escazú' });
+  igual(pick(por('11:00')), { paciente: 'Ana Solís y Luis Mora', tipo: 'Pareja primera vez', ubicacion: 'Curridabat' });
+  igual(pick(por('14:00')), { paciente: 'Sofía Rojas', tipo: 'Control', ubicacion: 'Curridabat' });
+  igual(pick(por('16:00')), { paciente: 'Carlos Vargas', tipo: 'Mediciones', ubicacion: 'Domicilio' });
   assert.strictEqual(por('11:00').horaFin, '13:00');
 
   // Marcar como registrado
@@ -391,11 +414,11 @@ prueba('un calendario por sede: la ubicación sale del calendario', () => {
   u.getRange(4, col).setValue('Domicilio que no existe');
 
   const r = ctx.getEventos('2026-11-10');
-  igual(r.eventos.map((e) => [e.hora, e.ubicacion, e.paciente, e.paciente2, e.tipo]), [
-    ['09:00', 'Escazú', 'Laura Jiménez', '', 'Control'],
-    ['10:00', 'Curridabat', 'Ana', 'Luis', 'Pareja control'],
+  igual(r.eventos.map((e) => [e.hora, e.ubicacion, e.paciente, e.tipo]), [
+    ['09:00', 'Escazú', 'Laura Jiménez', 'Control'],
+    ['10:00', 'Curridabat', 'Ana y Luis', 'Pareja control'],
     // El calendario de la sede manda aunque el título diga otra sede
-    ['11:00', 'Escazú', 'Pedro Soto', '', 'Primera vez'],
+    ['11:00', 'Escazú', 'Pedro Soto', 'Primera vez'],
   ]);
   assert.ok(r.error.includes('Domicilio que no existe'), 'avisa del calendario que no encuentra');
   // Con calendarios por sede ya no se lee el principal
@@ -525,7 +548,7 @@ prueba('descartar varias citas a la vez', () => {
 });
 
 function pick(e) {
-  return { paciente: e.paciente, paciente2: e.paciente2, tipo: e.tipo, ubicacion: e.ubicacion };
+  return { paciente: e.paciente, tipo: e.tipo, ubicacion: e.ubicacion };
 }
 
 const ICS = [
@@ -592,7 +615,7 @@ prueba('iCal: zonas horarias, repeticiones, excepciones y duplicados', () => {
   ]);
   assert.strictEqual(dia13.filter((e) => e.hora === '08:00').length, 1, 'el duplicado Google/iCal se muestra una vez');
   const rosa = ics13[1];
-  igual(pick(rosa), { paciente: 'Rosa', paciente2: 'Juan', tipo: 'Pareja control', ubicacion: 'Curridabat' });
+  igual(pick(rosa), { paciente: 'Rosa y Juan', tipo: 'Pareja control', ubicacion: 'Curridabat' });
   assert.strictEqual(pick(ics13[0]).paciente, 'Pedro Castro');
 
   const solo = (f) => ctx.getEventos(f).eventos.filter((e) => e.fuente === 'iCal').map((e) => e.hora);

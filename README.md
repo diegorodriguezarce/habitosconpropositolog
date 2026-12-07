@@ -5,7 +5,7 @@ App web (Google Apps Script + Google Sheets) para que Moni registre cada consult
 - **Registrar**: formulario con autollenado. La tarifa sale de *ubicación × tipo de cita* (por persona en pareja), las citas del día salen de Google Calendar o iCal y el app sugiere *Primera vez / Control* según si el paciente ya vino. Los tipos que no se ofrecen en una ubicación (Mediciones en Curridabat) aparecen desactivados.
 - **Descuentos**: VOLK, 10 % en Domicilio y no aplica a Mediciones; Convenio Bicell, 15 % en Escazú. Se configuran en la hoja *Descuentos*. La opción **Otro** sirve para un descuento puntual con un monto digitado a mano, por ejemplo "1era cita".
 - **Seguro**: solo aparece en las ubicaciones donde se acepta (Sana Sana: solo en Escazú, no en citas de pareja ni Mediciones; ₡8 500 la aseguradora + ₡16 000 el paciente). Al marcar "Sí" aparecen la aseguradora, el total de la consulta con seguro, lo que paga la aseguradora (con monto fijo editable) y lo que paga el paciente, que se calcula solo. El estado del cobro es *Pendiente → Facturado → Pagado*.
-- **Pareja**: cada persona se registra por separado con la tarifa por persona (la mitad de la cita); "Viene con" es opcional, solo de referencia.
+- **Pareja**: cada persona se registra por separado, con la tarifa por persona y un solo pago.
 - **No registradas**: pestaña con las citas pendientes de registrar en la bitácora: las citas del calendario de los últimos 30 días que todavía no están en la bitácora (el número aparece en la pestaña). Tocar a la persona abre el formulario lleno; con las casillas se marcan una o varias como *No se presentó*, *Cancelada o reprogramada* o *No es consulta*. Las consultas importadas del Excel se reconocen por fecha y nombre. Solo salen eventos que parecen citas: con el tipo en el título, con el nombre de un paciente de la bitácora o con nombre y apellido; las reuniones y eventos personales (palabras en Config → *Eventos que no son citas*, eventos con invitados sin tipo de cita y títulos ya marcados como *No es consulta*) quedan ocultos en un enlace aparte. Los días se cambian en Config → *Días hacia atrás para pendientes*; las marcadas quedan en la hoja *Eventos descartados* (borrar la fila la devuelve a la lista).
 - **Citas del día**: con ‹ ›, el calendario o **Hoy** se cambia de día; cada cita tiene **✕ Cancelada / no vino** para marcarla sin registrarla.
 - **Virtual**: ubicación con su propio calendario (Ubicaciones → Calendario), sin tarifa (el monto se digita) y sin comisión.
@@ -138,7 +138,7 @@ npm test          # pruebas del servidor con Google simulado
 npm run preview   # genera dev/preview.html: la app con datos de ejemplo, se abre en el navegador
 ```
 
-Las pruebas cubren: creación de hojas, tarifas, registro simple, pareja con dos pagos y seguro, validaciones, edición y eliminación, reportes y comisiones, cambio de estado de la aseguradora, exportación, sugerencias desde Calendar y lectura de iCal (zonas horarias, repeticiones semanales, excepciones, cancelaciones y duplicados).
+Las pruebas cubren: creación de hojas, tarifas, registro simple, pareja por persona y seguro, validaciones, edición y eliminación, reportes y comisiones, cambio de estado de la aseguradora, exportación, sugerencias desde Calendar y lectura de iCal (zonas horarias, repeticiones semanales, excepciones, cancelaciones y duplicados).
 
 ### Notas técnicas
 

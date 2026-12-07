@@ -21,8 +21,8 @@ Genera en la carpeta de salida:
 Reglas:
   - DS = Escazú. Bloques "<Mes> DS | Domicilio | Curridabat".
   - Solo se importan filas con estado "Confirmada"; el resto va a "Revisar".
-  - Nuevo / Inicial → Primera vez · Inicial Pareja → Pareja primera vez (dos filas
-    seguidas del mismo día se unen en un registro de pareja) · Medición → Mediciones.
+  - Nuevo / Inicial → Primera vez · Inicial Pareja → Pareja primera vez (cada persona en
+    su propio registro, con la tarifa por persona) · Medición → Mediciones.
   - Datáfono → Tarjeta · SINPE → SINPE · "Descuento 10% (VOLK)" → descuento VOLK; otros
     "Descuento ..." → descuento "Otro" por la diferencia con la tarifa de lista.
   - Columna SANA SANA → seguro Sana Sana (estado del cobro: Pendiente).
@@ -197,7 +197,6 @@ def convertir(ruta, anio, hoy, correcciones=None):
     registros, revisar, avisos = [], [], []
     crudas = leer_bloques(ws, avisos)
     aplicar_correcciones(crudas, correcciones or [], anio, avisos)
-    pendientes_pareja = {}
     for f in crudas:
         motivo = []
         dia = re.search(r'(\d{1,2})', f['fecha_txt'])
@@ -249,54 +248,27 @@ def convertir(ruta, anio, hoy, correcciones=None):
                            % (en_obs.group(1), cobro)))
 
         reg = {
-            'fecha': fecha, 'hora': '', 'paciente': nombre, 'paciente2': '', 'tipo': tipo, 'ubicacion': f['sede'],
+            'fecha': fecha, 'hora': '', 'paciente': nombre, 'tipo': tipo, 'ubicacion': f['sede'],
             'conSeguro': 'Sí' if sana else 'No', 'aseguradora': 'Sana Sana' if sana else '',
-            'pago1': cobro, 'forma1': forma if cobro else '', 'pago2': '', 'forma2': '',
+            'pago1': cobro, 'forma1': forma if cobro else '',
             'montoAseguradora': sana or '', 'estadoAseguradora': 'Pendiente' if sana else '',
             'descuento': 'VOLK' if volk else ('Otro' if 'descuento' in norm(obs) else ''),
             'notas': notas, 'celda': f['celda'],
         }
-
-        if tipo.startswith('Pareja'):
-            # Se une con la fila anterior de la misma sede y tipo si las fechas difieren a lo sumo un día.
-            clave = (f['sede'], tipo)
-            previa = pendientes_pareja.get(clave)
-            if previa and abs((previa['fecha'] - fecha).days) > 1:
-                avisos.append((previa['celda'], previa['paciente'], 'Cita de pareja sin segunda persona confirmada; revisar.'))
-                pendientes_pareja.pop(clave)
-                previa = None
-            if previa:
-                p = pendientes_pareja.pop(clave)
-                if p['fecha'] != fecha:
-                    avisos.append((reg['celda'], reg['paciente'], 'Pareja con fechas distintas (%s y %s); se usó %s.'
-                                   % (p['fecha'].strftime('%d/%m'), fecha.strftime('%d/%m'), p['fecha'].strftime('%d/%m'))))
-                p['paciente2'] = reg['paciente']
-                p['pago2'] = reg['pago1']
-                p['forma2'] = reg['forma1']
-                p['notas'] += [n for n in reg['notas'] if n not in p['notas']]
-                p['celda'] += ' + ' + reg['celda']
-            else:
-                pendientes_pareja[clave] = reg
-                registros.append(reg)
-            continue
         registros.append(reg)
-
-    for reg in pendientes_pareja.values():
-        avisos.append((reg['celda'], reg['paciente'], 'Cita de pareja sin segunda persona confirmada; revisar.'))
 
     # Tarifas de lista y descuento, igual que la app
     for r in registros:
-        personas = 2 if r['tipo'].startswith('Pareja') else 1
         base_t = TARIFAS.get(r['tipo'], {}).get(r['ubicacion'])
-        r['tarifa'] = base_t * personas if base_t else ''
+        r['tarifa'] = base_t or ''
         if r['descuento'] == 'VOLK' and r['tarifa']:
             r['montoDescuento'] = round(r['tarifa'] * VOLK)
         elif r['descuento'] == 'Otro' and r['tarifa']:
             # Descuento puntual: lo que faltó para llegar a la tarifa de lista
-            r['montoDescuento'] = max(0, r['tarifa'] - (r['pago1'] or 0) - (r['pago2'] or 0) - (r['montoAseguradora'] or 0)) or ''
+            r['montoDescuento'] = max(0, r['tarifa'] - (r['pago1'] or 0) - (r['montoAseguradora'] or 0)) or ''
         else:
             r['montoDescuento'] = ''
-        r['totalPaciente'] = (r['pago1'] or 0) + (r['pago2'] or 0)
+        r['totalPaciente'] = r['pago1'] or 0
         r['totalFacturado'] = r['totalPaciente'] + (r['montoAseguradora'] or 0)
     registros.sort(key=lambda r: (r['fecha'], r['ubicacion']))
     ahora = dt.datetime.now().replace(microsecond=0)
@@ -351,7 +323,7 @@ def escribir(registros, revisar, avisos, filas_cuadre, salida):
                 c.number_format = 'dd/mm/yyyy'
             elif k in ('creado', 'modificado'):
                 c.number_format = 'dd/mm/yyyy hh:mm'
-            elif k in ('tarifa', 'montoDescuento', 'pago1', 'pago2', 'totalPaciente', 'montoAseguradora', 'totalFacturado'):
+            elif k in ('tarifa', 'montoDescuento', 'pago1', 'totalPaciente', 'montoAseguradora', 'totalFacturado'):
                 c.number_format = '"₡"#,##0'
 
     ruta_imp = os.path.join(salida, 'importar.xlsx')

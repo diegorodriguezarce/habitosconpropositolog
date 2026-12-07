@@ -7,7 +7,7 @@
  */
 
 /** Versión del código: se ve al pie de la app. Subirla en cada cambio (ver ACTUALIZAR.md). */
-const VERSION_APP = '1.7';
+const VERSION_APP = '1.8';
 
 const TZ = 'America/Costa_Rica';
 
@@ -76,7 +76,6 @@ const COLUMNAS = [
   { key: 'fecha', header: 'Fecha', ancho: 90, formato: FECHA },
   { key: 'hora', header: 'Hora', ancho: 60, formato: '@' },
   { key: 'paciente', header: 'Paciente', ancho: 180, formato: '@' },
-  { key: 'paciente2', header: 'Paciente 2', ancho: 160, formato: '@' },
   { key: 'tipo', header: 'Tipo de cita', ancho: 140, formato: '@' },
   { key: 'ubicacion', header: 'Ubicación', ancho: 100, formato: '@' },
   { key: 'conSeguro', header: 'Con seguro', ancho: 80, formato: '@' },
@@ -86,8 +85,6 @@ const COLUMNAS = [
   { key: 'montoDescuento', header: 'Monto descuento', ancho: 110, formato: MONEDA },
   { key: 'pago1', header: 'Pago 1', ancho: 90, formato: MONEDA },
   { key: 'forma1', header: 'Forma de pago 1', ancho: 110, formato: '@' },
-  { key: 'pago2', header: 'Pago 2', ancho: 90, formato: MONEDA },
-  { key: 'forma2', header: 'Forma de pago 2', ancho: 110, formato: '@' },
   { key: 'totalPaciente', header: 'Total paciente', ancho: 100, formato: MONEDA },
   { key: 'montoAseguradora', header: 'Monto aseguradora', ancho: 120, formato: MONEDA },
   { key: 'estadoAseguradora', header: 'Estado aseguradora', ancho: 120, formato: '@' },
@@ -116,8 +113,7 @@ function setup() {
     ['Pareja control', 'Sí', 'Sí'],
     ['Mediciones', 'No', 'Sí'],
   ], [180, 90, 70], function (sh) {
-    sh.getRange(1, 2).setNote('Sí = cita de pareja. Cada persona se registra por separado con la tarifa por persona; ' +
-      '"Viene con" es opcional, solo de referencia.');
+    sh.getRange(1, 2).setNote('Sí = cita de pareja. Cada persona se registra por separado con la tarifa por persona y un solo pago.');
   });
 
   crearCatalogo_(ss, HOJAS.ubicaciones, ['Ubicación', 'Encargado / a quién se paga', '% comisión', 'Base de comisión', 'Activa', 'Calendario'], [
@@ -192,9 +188,36 @@ function setup() {
   });
 }
 
+/** Columnas que ya no se usan (cada persona va en su propio registro con un solo pago). */
+const COLUMNAS_RETIRADAS = ['Paciente 2', 'Pago 2', 'Forma de pago 2'];
+
+/** Borra de Registros las columnas retiradas que estén vacías; las que tengan datos se dejan. */
+function quitarColumnasRetiradas_(sh) {
+  const nCols = sh.getLastColumn();
+  const last = sh.getLastRow();
+  if (!nCols) return [];
+  const cab = sh.getRange(1, 1, 1, nCols).getValues()[0].map(function (h) { return normTxt_(h); });
+  const conDatos = [];
+  for (let c = nCols; c >= 1; c--) {
+    const h = COLUMNAS_RETIRADAS.filter(function (x) { return normTxt_(x) === cab[c - 1]; })[0];
+    if (!h) continue;
+    const vals = last > 1 ? sh.getRange(2, c, last - 1, 1).getValues() : [];
+    if (vals.some(function (v) { return v[0] !== '' && v[0] !== null; })) { conDatos.push(h); continue; }
+    sh.deleteColumn(c);
+  }
+  return conDatos;
+}
+
 function crearRegistros_(ss) {
   let sh = ss.getSheetByName(HOJAS.registros);
   if (!sh) sh = ss.insertSheet(HOJAS.registros);
+  const conDatos = quitarColumnasRetiradas_(sh);
+  if (conDatos.length) {
+    try {
+      ss.toast('Estas columnas ya no se usan pero tienen datos, así que se dejaron: ' + conDatos.join(', ') +
+        '. Páselos a registros separados y vuelva a correr "Configurar / reparar hojas".', 'Hábitos', 15);
+    } catch (e) { /* aviso opcional */ }
+  }
   const nCols = Math.max(sh.getLastColumn(), 1);
   const actuales = sh.getRange(1, 1, 1, nCols).getValues()[0].map(function (h) { return String(h).trim(); });
   const idx = indiceColumnas_(actuales);
@@ -234,7 +257,6 @@ function crearRegistros_(ss) {
   validar('aseguradora', lista(HOJAS.aseguradoras));
   validar('descuento', lista(HOJAS.descuentos));
   validar('forma1', lista(HOJAS.formas));
-  validar('forma2', lista(HOJAS.formas));
   validar('conSeguro', opciones(['Sí', 'No']));
   validar('estadoAseguradora', opciones(ESTADOS_ASEGURADORA));
 
@@ -473,7 +495,7 @@ function criterioCita_(cfg, regs, descartados) {
     const palabra = palabras.filter(function (p) { return tienePalabra(t, p); })[0];
     if (palabra) return 'Dice "' + palabra + '"';
     if (e.tipo) return '';
-    const conocido = pacientes.some(function (n) { return mismoNombre_(n, e.paciente) || mismoNombre_(n, e.paciente2); });
+    const conocido = pacientes.some(function (n) { return mismoNombre_(n, e.paciente); });
     if (conocido) return '';
     if (e.invitados) return 'Tiene invitados y no dice el tipo de cita';
     if (normTxt_(e.paciente).split(' ').filter(Boolean).length < 2) return 'No parece el nombre de un paciente';
@@ -534,9 +556,7 @@ function yaRegistrado_(e, regs) {
   return regs.some(function (r) {
     if (r.eventoId) return r.eventoId === e.id;
     if (r.fecha !== e.fecha) return false;
-    return [r.paciente].concat(dosPersonas_(r) ? [r.paciente2] : []).some(function (n) {
-      return mismoNombre_(n, e.paciente) || (!e.paciente2 ? false : mismoNombre_(n, e.paciente2) && dosPersonas_(r));
-    });
+    return mismoNombre_(r.paciente, e.paciente);
   });
 }
 
@@ -602,7 +622,6 @@ function eventosEntre_(ini, fin, cfg, cats, avisos) {
         inicioMs: e.inicio.getTime(),
         invitados: e.invitados || 0,
         paciente: sug.paciente,
-        paciente2: sug.paciente2,
         tipo: sug.tipo,
         // El calendario de la sede manda sobre lo que se deduce del título.
         ubicacion: e.ubicacion || sug.ubicacion,
@@ -786,23 +805,17 @@ function normalizarRegistro_(d, cats, tarifas) {
   if (!ubicacion) faltan.push('ubicación');
   const paciente = s(d.paciente);
   if (!paciente) faltan.push('nombre del paciente');
-  // En pareja cada persona se registra aparte; "Viene con" (paciente2) es opcional.
-  const paciente2 = pareja ? s(d.paciente2) : '';
 
   const conSeguro = d.conSeguro === true || esSi_(d.conSeguro);
   const aseguradora = conSeguro ? s(d.aseguradora) : '';
   if (conSeguro && !aseguradora) faltan.push('aseguradora');
 
-  const dosPagos = d.dosPagos === true || esSi_(d.dosPagos);
   const pago1 = monto_(d.pago1);
-  const pago2 = dosPagos ? monto_(d.pago2) : 0;
   const montoAseguradora = conSeguro ? monto_(d.montoAseguradora) : 0;
-  if (isNaN(pago1) || isNaN(pago2) || isNaN(montoAseguradora)) faltan.push('montos válidos (números enteros ≥ 0)');
+  if (isNaN(pago1) || isNaN(montoAseguradora)) faltan.push('montos válidos (números enteros ≥ 0)');
 
   const forma1 = pago1 > 0 ? s(d.forma1) : '';
   if (pago1 > 0 && !forma1) faltan.push('forma de pago');
-  const forma2 = dosPagos && pago2 > 0 ? s(d.forma2) : '';
-  if (dosPagos && pago2 > 0 && !forma2) faltan.push('forma del segundo pago');
 
   if (faltan.length) throw new Error('Falta completar: ' + faltan.join(', ') + '.');
 
@@ -836,13 +849,12 @@ function normalizarRegistro_(d, cats, tarifas) {
   const estado = conSeguro
     ? (ESTADOS_ASEGURADORA.indexOf(s(d.estadoAseguradora)) >= 0 ? s(d.estadoAseguradora) : 'Pendiente')
     : '';
-  const totalPaciente = pago1 + pago2;
+  const totalPaciente = pago1;
   return {
     id: s(d.id),
     fecha: fecha,
     hora: hora ? pad2_(hora.split(':')[0]) + ':' + hora.split(':')[1] : '',
     paciente: paciente,
-    paciente2: paciente2,
     tipo: tipo,
     ubicacion: ubicacion,
     conSeguro: conSeguro,
@@ -852,8 +864,6 @@ function normalizarRegistro_(d, cats, tarifas) {
     montoDescuento: montoDescuento,
     pago1: pago1,
     forma1: forma1,
-    pago2: dosPagos ? pago2 : '',
-    forma2: forma2,
     totalPaciente: totalPaciente,
     montoAseguradora: conSeguro ? montoAseguradora : '',
     estadoAseguradora: estado,
@@ -891,16 +901,14 @@ function filaAObjeto_(fila, idx) {
   const s = function (k) { const v = g(k); return v == null ? '' : String(v).trim(); };
   const conSeguro = esSi_(g('conSeguro'));
   const pago1 = num_(g('pago1'));
-  const pago2 = num_(g('pago2'));
   const montoAseguradora = conSeguro ? num_(g('montoAseguradora')) : 0;
   // Los totales se recalculan siempre, por si alguien edita montos directo en la hoja.
-  const totalPaciente = pago1 + pago2;
+  const totalPaciente = pago1;
   return {
     id: s('id'),
     fecha: fechaStr_(g('fecha')),
     hora: horaStr_(g('hora')),
     paciente: s('paciente'),
-    paciente2: s('paciente2'),
     tipo: s('tipo'),
     ubicacion: s('ubicacion'),
     conSeguro: conSeguro,
@@ -910,8 +918,6 @@ function filaAObjeto_(fila, idx) {
     montoDescuento: num_(g('montoDescuento')),
     pago1: pago1,
     forma1: s('forma1'),
-    pago2: pago2,
-    forma2: s('forma2'),
     totalPaciente: totalPaciente,
     montoAseguradora: montoAseguradora,
     estadoAseguradora: conSeguro ? (s('estadoAseguradora') || 'Pendiente') : '',
@@ -959,11 +965,10 @@ function recientes_(regs, n) {
 function pacientes_(regs) {
   const mapa = {};
   regs.forEach(function (r) {
-    [r.paciente, r.paciente2].forEach(function (n) {
-      if (!n) return;
-      const k = normTxt_(n);
-      if (!mapa[k] || mapa[k].u < r.fecha) mapa[k] = { n: n, u: r.fecha };
-    });
+    const n = r.paciente;
+    if (!n) return;
+    const k = normTxt_(n);
+    if (!mapa[k] || mapa[k].u < r.fecha) mapa[k] = { n: n, u: r.fecha };
   });
   return Object.keys(mapa).map(function (k) { return mapa[k]; })
     .sort(function (a, b) { return a.n.localeCompare(b.n, 'es'); });
@@ -1320,19 +1325,13 @@ function sugerirDesdeEvento_(titulo, lugar, cats) {
   while (tokens.length && conectores[normTxt_(tokens[tokens.length - 1])]) tokens.pop();
   const nombre = tokens.join(' ').replace(/\s*,\s*$/, '').trim();
 
-  let paciente = nombre;
-  let paciente2 = '';
-  if (pareja) {
-    const partes = nombre.split(/\s+(?:y|e)\s+|\s*[&+,]\s*/i).filter(Boolean);
-    if (partes.length === 2) { paciente = partes[0]; paciente2 = partes[1]; }
-  }
-  return { paciente: paciente, paciente2: paciente2, tipo: tipo, ubicacion: ubicacion };
+  return { paciente: nombre, tipo: tipo, ubicacion: ubicacion };
 }
 
 /* ───────────────────────── Reportes ───────────────────────── */
 
 function resumen_(regs, cats) {
-  const tot = { consultas: 0, personas: 0, pagoPacientes: 0, aseguradoras: 0, facturado: 0, descuentos: 0, comisiones: 0, porCobrar: 0 };
+  const tot = { consultas: 0, pagoPacientes: 0, aseguradoras: 0, facturado: 0, descuentos: 0, comisiones: 0, porCobrar: 0 };
   const porUbic = {};
   const porAseg = {};
   const porTipo = {};
@@ -1342,10 +1341,8 @@ function resumen_(regs, cats) {
   const obtener = function (mapa, k, init) { if (!mapa[k]) mapa[k] = init(); return mapa[k]; };
 
   regs.forEach(function (r) {
-    const personas = dosPersonas_(r) ? 2 : 1;
     const comision = comisionDe_(r, cfgUbic);
     tot.consultas++;
-    tot.personas += personas;
     tot.pagoPacientes += r.totalPaciente;
     tot.aseguradoras += r.montoAseguradora;
     tot.facturado += r.totalFacturado;
@@ -1354,10 +1351,9 @@ function resumen_(regs, cats) {
 
     const nombreU = r.ubicacion || '(sin ubicación)';
     const u = obtener(porUbic, nombreU, function () {
-      return { nombre: nombreU, consultas: 0, personas: 0, pagoPacientes: 0, aseguradoras: 0, facturado: 0, montoBase: 0, comision: 0 };
+      return { nombre: nombreU, consultas: 0, pagoPacientes: 0, aseguradoras: 0, facturado: 0, montoBase: 0, comision: 0 };
     });
     u.consultas++;
-    u.personas += personas;
     u.pagoPacientes += r.totalPaciente;
     u.aseguradoras += r.montoAseguradora;
     u.facturado += r.totalFacturado;
@@ -1390,12 +1386,12 @@ function resumen_(regs, cats) {
     tp.consultas++;
     tp.facturado += r.totalFacturado;
 
-    [[r.pago1, r.forma1], [r.pago2, r.forma2]].forEach(function (p) {
-      if (!p[0]) return;
-      const f = obtener(porForma, p[1] || '(sin forma)', function () { return { nombre: p[1] || '(sin forma)', pagos: 0, monto: 0 }; });
+    if (r.pago1) {
+      const fp = r.forma1 || '(sin forma)';
+      const f = obtener(porForma, fp, function () { return { nombre: fp, pagos: 0, monto: 0 }; });
       f.pagos++;
-      f.monto += p[0];
-    });
+      f.monto += r.pago1;
+    }
   });
 
   const ubicaciones = ordenar_(porUbic, cats.ubicaciones.map(function (u) { return u.nombre; }))
@@ -1533,7 +1529,6 @@ function reporteGeneral_(w, regs, cats, opc) {
   w.subtitulo('Resumen del mes');
   w.pares([
     ['Consultas', t.consultas, '0'],
-    ['Personas atendidas', t.personas, '0'],
     ['Pagado por pacientes', t.pagoPacientes, MONEDA],
     ['Monto aseguradoras', t.aseguradoras, MONEDA],
     ['Total facturado', t.facturado, MONEDA],
@@ -1573,10 +1568,9 @@ function reporteGeneral_(w, regs, cats, opc) {
     .concat(['Ubicación', 'Tipo de cita', 'Forma de pago', 'Pago paciente', 'Aseguradora', 'Total facturado']);
   const formatos = [FECHA, '@'].concat(conNombres ? ['@'] : []).concat(['@', '@', '@', MONEDA, MONEDA, MONEDA]);
   const rows = regs.map(function (r) {
-    const formas = [r.forma1, r.pago2 > 0 ? r.forma2 : ''].filter(function (f, i, a) { return f && a.indexOf(f) === i; });
     return [aFecha_(r.fecha), r.hora].concat(conNombres ? [nombres_(r)] : [])
       .concat([r.ubicacion, r.tipo + (r.descuento ? ' (' + r.descuento + ')' : ''),
-        formas.join(' + ') || (r.conSeguro ? r.aseguradora : ''), r.totalPaciente, r.montoAseguradora, r.totalFacturado]);
+        r.forma1 || (r.conSeguro ? r.aseguradora : ''), r.totalPaciente, r.montoAseguradora, r.totalFacturado]);
   });
   const total = ['Total', ''].concat(conNombres ? [''] : [])
     .concat([regs.length + ' consultas', '', '', t.pagoPacientes, t.aseguradoras, t.facturado]);
@@ -1656,14 +1650,8 @@ function escritor_(sh) {
   };
 }
 
-/** Registro de pareja con las dos personas juntas (registros viejos, importados del Excel). */
-function dosPersonas_(r) {
-  return !!(r.paciente2 && r.pago2 > 0);
-}
-
 function nombres_(r) {
-  if (!r.paciente2) return r.paciente;
-  return dosPersonas_(r) ? r.paciente + ' y ' + r.paciente2 : r.paciente + ' (viene con ' + r.paciente2 + ')';
+  return r.paciente;
 }
 
 function moverACarpeta_(id) {
