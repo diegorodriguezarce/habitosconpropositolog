@@ -128,7 +128,8 @@
               <div class="chips chips-sm" data-name="forma1"></div>
             </div>
           </div>
-          <label class="switch">
+          <!-- Solo aparece al editar un registro viejo que ya tiene segundo pago. -->
+          <label class="switch oculto" id="switchDosPagos">
             <input type="checkbox" id="dosPagos">
             <span class="switch-ui" aria-hidden="true"></span>
             <span id="lblDosPagos">Dividir en dos pagos</span>

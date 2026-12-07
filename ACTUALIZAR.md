@@ -19,7 +19,8 @@
 
 | Versión | Qué cambió | Archivos a pegar | ¿Reparar hojas? |
 |---|---|---|---|
-| **1.6** | Los montos escritos a mano en la hoja como texto con punto de miles ("35.000") ahora suman bien en los reportes. | `Code.gs` | No |
+| **1.7** | Se quita **"Dividir en dos pagos"**: cada persona paga lo suyo en su propio registro. Los registros viejos con segundo pago se siguen viendo y editando. | `Code.gs`, `index`, `app` | No |
+| 1.6 | Los montos escritos a mano en la hoja como texto con punto de miles ("35.000") ahora suman bien en los reportes. | `Code.gs` | No |
 | 1.5 | En *No registradas* se puede marcar una cita como **Ya está registrada** (sale de la lista sin crear otro registro). | `Code.gs`, `index` | No |
 | 1.4 | El **reporte general** trae el detalle de todas las consultas del mes (con nombres si se marca *Incluir nombres*). | `Code.gs` | No |
 | 1.3 | Descuento **Regalía** (100 %, paga ₡0), en todas las sedes y tipos de cita. | `Code.gs` | **Sí** |

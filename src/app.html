@@ -550,6 +550,7 @@
     const fecha = val('fecha');
     const ubic = getChip('ubicacion');
     $('#form').reset();
+    $('#switchDosPagos').classList.add('oculto');
     $$('.error').forEach((x) => x.classList.remove('error'));
     ['tipo', 'ubicacion', 'aseguradora', 'estado', 'forma1', 'forma2'].forEach((n) => setChip(n, ''));
     setChip('conSeguro', 'No');
@@ -593,6 +594,7 @@
     }
     const dos = reg.pago2 > 0 || !!reg.forma2;
     $('#dosPagos').checked = dos;
+    $('#switchDosPagos').classList.toggle('oculto', !dos);
     $('#pago1').value = reg.pago1;
     setChip('forma1', reg.forma1);
     if (dos) { $('#pago2').value = reg.pago2; setChip('forma2', reg.forma2); }
