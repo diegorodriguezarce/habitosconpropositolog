@@ -7,7 +7,7 @@
  */
 
 /** Versión del código: se ve al pie de la app. Subirla en cada cambio (ver ACTUALIZAR.md). */
-const VERSION_APP = '1.3';
+const VERSION_APP = '1.4';
 
 const TZ = 'America/Costa_Rica';
 
@@ -752,7 +752,7 @@ function exportarReporte(opc) {
   if (opc.tipo === 'sede') reporteSede_(w, regs, cats, opc);
   else if (opc.tipo === 'encargado') reporteEncargado_(w, regs, cats, opc);
   else if (opc.tipo === 'aseguradora') reporteAseguradora_(w, regs, opc);
-  else reporteGeneral_(w, regs, cats);
+  else reporteGeneral_(w, regs, cats, opc);
 
   w.cerrar();
   moverACarpeta_(ss.getId());
@@ -1526,7 +1526,7 @@ function reporteAseguradora_(w, regs, opc) {
   w.destacado('Total a cobrar a ' + opc.filtro, suma(), MONEDA);
 }
 
-function reporteGeneral_(w, regs, cats) {
+function reporteGeneral_(w, regs, cats, opc) {
   const res = resumen_(regs, cats);
   const t = res.totales;
   const nutri = nombreNutricionista_();
@@ -1565,6 +1565,22 @@ function reporteGeneral_(w, regs, cats) {
   w.tabla(['Forma de pago', 'Pagos', 'Monto'],
     res.formas.map(function (x) { return [x.nombre, x.pagos, x.monto]; }),
     ['@', '0', MONEDA], null);
+
+  // Detalle de todas las consultas del mes (con o sin nombres de pacientes).
+  const conNombres = !opc || opc.nombres !== false;
+  w.subtitulo('Detalle de consultas');
+  const headers = ['Fecha', 'Hora'].concat(conNombres ? ['Paciente(s)'] : [])
+    .concat(['Ubicación', 'Tipo de cita', 'Forma de pago', 'Pago paciente', 'Aseguradora', 'Total facturado']);
+  const formatos = [FECHA, '@'].concat(conNombres ? ['@'] : []).concat(['@', '@', '@', MONEDA, MONEDA, MONEDA]);
+  const rows = regs.map(function (r) {
+    const formas = [r.forma1, r.pago2 > 0 ? r.forma2 : ''].filter(function (f, i, a) { return f && a.indexOf(f) === i; });
+    return [aFecha_(r.fecha), r.hora].concat(conNombres ? [nombres_(r)] : [])
+      .concat([r.ubicacion, r.tipo + (r.descuento ? ' (' + r.descuento + ')' : ''),
+        formas.join(' + ') || (r.conSeguro ? r.aseguradora : ''), r.totalPaciente, r.montoAseguradora, r.totalFacturado]);
+  });
+  const total = ['Total', ''].concat(conNombres ? [''] : [])
+    .concat([regs.length + ' consultas', '', '', t.pagoPacientes, t.aseguradoras, t.facturado]);
+  w.tabla(headers, rows, formatos, total);
 }
 
 function formatoColones_(n) {

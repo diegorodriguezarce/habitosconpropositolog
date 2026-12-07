@@ -313,6 +313,10 @@ prueba('exportar reportes: general, sede, colaboradora y aseguradora', () => {
   });
   assert.ok(ctx.exportarReporte({ tipo: 'encargado', filtro: 'Raquel D.', mes: '2026-10', nombres: false }).nombre.includes('Liquidación Raquel D.'));
   assert.ok(!texto(4).includes('"C"'), 'sin nombres de pacientes');
+  // El reporte general trae el detalle de todas las consultas, con o sin nombres
+  ['"A"', '"B"', '"C"', '"D', 'Detalle de consultas'].forEach((n) => assert.ok(texto(0).includes(n), 'general: falta ' + n));
+  ctx.exportarReporte({ tipo: 'general', mes: '2026-10', nombres: false });
+  assert.ok(texto(5).includes('Detalle de consultas') && !texto(5).includes('"A"') && !texto(0).includes('"F"'), 'general sin nombres y solo el mes');
   // La liquidación por persona es solo el resumen: sin detalle ni nombres de pacientes
   assert.ok(!texto(2).includes('"A"') && !texto(2).includes('"D"') && !texto(2).includes('Detalle'));
 });
