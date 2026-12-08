@@ -11,6 +11,7 @@
    1. Abrirlo en GitHub, en la carpeta [`src/`](https://github.com/diegorodriguezarce/habitosconpropositolog/tree/claude/relaxed-lovelace-x3hb4k/src).
    2. Tocar el botón de **copiar** (*Copy raw file*).
    3. En Apps Script, abrir el archivo con el mismo nombre (`Code.gs` → `Código.gs`), seleccionar todo (Ctrl + A), pegar (Ctrl + V) y guardar (Ctrl + S).
+   - **`appsscript.json`** no se ve por defecto: en Apps Script, ⚙️ **Configuración del proyecto** → marcar **"Mostrar el archivo de manifiesto appsscript.json en el editor"**. Ahí aparece en la lista de archivos.
 3. Si la versión lo indica, ir a la hoja y correr **Hábitos → Configurar / reparar hojas**.
 4. **Implementar → Administrar implementaciones → ✏️ (editar) → Versión: Nueva versión → Implementar.** La URL no cambia.
 5. Abrir el app y revisar que **al pie diga la versión nueva**. Si sigue la anterior, recargar la página.
@@ -19,7 +20,8 @@
 
 | Versión | Qué cambió | Archivos a pegar | ¿Reparar hojas? |
 |---|---|---|---|
-| **1.11** | Tablas de los reportes **centradas**. Se quita la palabra "Liquidación" (ahora: *Reporte de Andrea R.*, *Reporte por sede*). | `Code.gs`, `app` | No |
+| **1.12** | Pestaña **Pacientes**: quién lleva más de 2 meses sin agendar, quién está por cumplirlos, quién reprogramó o no se presentó y quién ya tiene cita. Se puede marcar "Contactado" o "No dar seguimiento". **Avisos por correo** diarios (se activan en la pestaña o en el menú Hábitos). Pide permisos nuevos (correo y activadores): aceptarlos al abrir. | `Code.gs`, `index`, `styles`, `app`, **`appsscript.json`** | **Sí** |
+| 1.11 | Tablas de los reportes **centradas**. Se quita la palabra "Liquidación" (ahora: *Reporte de Andrea R.*, *Reporte por sede*). | `Code.gs`, `app` | No |
 | 1.10 | La liquidación por persona también cuenta las consultas **con seguro** (Sana Sana) por sede. | `Code.gs` | No |
 | 1.9 | La **liquidación por persona** (p. ej. Andrea) trae un conteo de consultas por tipo de cita en cada sede. | `Code.gs` | No |
 | 1.8 | Se quitan **Paciente 2**, **Pago 2** y **Forma de pago 2**: cada persona va en su propio registro con un solo pago. "Configurar / reparar hojas" borra esas columnas de Registros si están vacías. | `Code.gs`, `index`, `app` | **Sí** |

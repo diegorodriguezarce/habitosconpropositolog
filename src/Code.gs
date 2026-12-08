@@ -7,7 +7,7 @@
  */
 
 /** Versión del código: se ve al pie de la app. Subirla en cada cambio (ver ACTUALIZAR.md). */
-const VERSION_APP = '1.11';
+const VERSION_APP = '1.12';
 
 const TZ = 'America/Costa_Rica';
 
@@ -21,6 +21,7 @@ const HOJAS = {
   formas: 'Formas de pago',
   config: 'Config',
   descartados: 'Eventos descartados',
+  seguimiento: 'Seguimiento pacientes',
 };
 
 const ESTADOS_ASEGURADORA = ['Pendiente', 'Facturado', 'Pagado'];
@@ -52,6 +53,8 @@ const CONFIG_INICIAL = [
   ['Días hacia atrás para pendientes', 30, 'Cuántos días atrás revisa la app las citas del calendario que faltan por registrar.'],
   ['Eventos que no son citas', 'reunión, reuniones, meeting, junta, llamada, videollamada, call, zoom, meet, teams, webinar, capacitación, clase, curso, taller, charla, conferencia, almuerzo, cena, cumpleaños, gimnasio, gym, entreno, dentista, médico, banco, trámite, viaje, vuelo, vacaciones, feriado, personal, bloqueo, bloqueado, ocupado, no disponible, recordatorio, pago, factura, contabilidad, planificación, grabación, contenido, instagram, podcast, entrevista, planificar, tareas, oficina, administrativo, compras, supermercado',
     'Palabras que marcan un evento como no-cita (reuniones, personales…). Esos eventos no salen en "No registradas". Separadas por coma.'],
+  ['Meses sin agendar para avisar', 2, 'Pestaña Pacientes: avisa de los pacientes que llevan estos meses desde su última consulta sin cita en el calendario.'],
+  ['Correo para avisos', '', 'Correo que recibe el aviso diario de pacientes sin agendar. Vacío = el correo de la cuenta dueña de la app.'],
 ];
 
 /** Tarifas iniciales (por persona en pareja). Solo se cargan si la hoja Tarifas está vacía. */
@@ -166,12 +169,13 @@ function setup() {
 
   crearRegistros_(ss);
   crearDescartados_(ss);
+  crearSeguimiento_(ss);
   sincronizarTarifas();
 
   // Orden de pestañas. Activar una pestaña la vuelve a mostrar, así que se recuerdan las que
   // estaban ocultas y se ocultan de nuevo al final.
   const orden = [HOJAS.registros, HOJAS.tarifas, HOJAS.ubicaciones, HOJAS.aseguradoras, HOJAS.descuentos,
-    HOJAS.tipos, HOJAS.formas, HOJAS.config, HOJAS.descartados];
+    HOJAS.tipos, HOJAS.formas, HOJAS.config, HOJAS.descartados, HOJAS.seguimiento];
   const ocultas = ss.getSheets().filter(function (sh) { return sh.isSheetHidden(); });
   orden.forEach(function (n, i) {
     const sh = ss.getSheetByName(n);
@@ -404,6 +408,9 @@ function onOpen() {
     .addItem('Configurar / reparar hojas', 'setup')
     .addItem('Sincronizar tarifas con catálogos', 'sincronizarTarifas')
     .addItem('Importar registros (pestaña "Importar")', 'importarRegistros')
+    .addSeparator()
+    .addItem('Activar avisos de pacientes por correo', 'activarAvisosMenu')
+    .addItem('Desactivar avisos por correo', 'desactivarAvisosMenu')
     .addSeparator()
     .addItem('Borrar todos los registros (datos de prueba)', 'limpiarRegistros')
     .addToUi();
@@ -1893,4 +1900,331 @@ function esNo_(v) {
 function normTxt_(s) {
   return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/* ───────────────────────── Seguimiento de pacientes ───────────────────────── */
+
+const ESTADOS_SEGUIMIENTO = ['Contactado', 'No dar seguimiento'];
+const DIAS_CONTACTADO = 30;      // "Contactado" silencia el aviso por este tiempo (o hasta su próxima consulta)
+const DIAS_PRONTO = 14;          // "Pronto": le faltan estos días o menos para cumplir el plazo sin agendar
+const DIAS_PROXIMAS_CITAS = 90;  // Cuántos días hacia adelante se buscan citas agendadas en el calendario
+
+function crearSeguimiento_(ss) {
+  return crearCatalogo_(ss, HOJAS.seguimiento, ['Paciente', 'Estado', 'Nota', 'Fecha', 'Último aviso'], [],
+    [220, 150, 280, 100, 110], function (sh) {
+      sh.getRange(1, 1).setNote('Lo llena la app (pestaña Pacientes). Estado: "Contactado" o "No dar seguimiento". ' +
+        'Borre la fila para que el paciente vuelva al seguimiento normal.');
+      sh.getRange(2, 4, sh.getMaxRows() - 1, 2).setNumberFormat(FECHA);
+      sh.getRange(2, 2, sh.getMaxRows() - 1, 1).setDataValidation(
+        SpreadsheetApp.newDataValidation().requireValueInList(ESTADOS_SEGUIMIENTO, true).setAllowInvalid(true).build());
+    });
+}
+
+function hojaSeguimiento_() {
+  const ss = ss_();
+  return ss.getSheetByName(HOJAS.seguimiento) || crearSeguimiento_(ss);
+}
+
+/** Paciente (normalizado) → { fila, estado, nota, fecha, aviso } de la hoja Seguimiento pacientes. */
+function leerSeguimiento_() {
+  const sh = ss_().getSheetByName(HOJAS.seguimiento);
+  const out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  const v = sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues();
+  v.forEach(function (r, i) {
+    const k = normTxt_(r[0]);
+    if (!k) return;
+    out[k] = { fila: i + 2, nombre: String(r[0]).trim(), estado: String(r[1] || '').trim(), nota: String(r[2] || '').trim(),
+      fecha: fechaStr_(r[3]), aviso: fechaStr_(r[4]) };
+  });
+  return out;
+}
+
+function mesesSinAgendar_(cfg) {
+  const n = parseFloat(String(cfg['Meses sin agendar para avisar'] || '').replace(',', '.'));
+  return isFinite(n) && n > 0 ? n : 2;
+}
+
+/** yyyy-MM-dd + n meses (acepta medios meses: 1.5 = 1 mes y 15 días). */
+function sumarMeses_(fechaStr, n) {
+  const d = aFecha_(fechaStr);
+  const enteros = Math.floor(n);
+  const dias = Math.round((n - enteros) * 30);
+  return Utilities.formatDate(new Date(d.getFullYear(), d.getMonth() + enteros, d.getDate() + dias), TZ, 'yyyy-MM-dd');
+}
+
+function diasEntre_(a, b) {
+  return Math.round((aFecha_(b).getTime() - aFecha_(a).getTime()) / 86400000);
+}
+
+/**
+ * Análisis de pacientes: cuándo fue su última consulta, si ya tienen cita agendada en el calendario,
+ * cuántas veces reprogramaron o no se presentaron, y quiénes llevan más de N meses sin agendar
+ * (Config → "Meses sin agendar para avisar", 2 por defecto).
+ */
+function getSeguimiento() {
+  const cfg = config_();
+  const cats = catalogos_();
+  const meses = mesesSinAgendar_(cfg);
+  const hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const avisos = [];
+  const seg = leerSeguimiento_();
+
+  // 1) Consultas de la bitácora, agrupadas por paciente
+  const mapa = {};
+  const lista = [];
+  const nuevo = function (nombre) {
+    const p = { nombre: nombre, consultas: 0, primera: '', ultima: '', ultimaSede: '', ultimoTipo: '', proxima: '',
+      proximaHora: '', proximaSede: '', reprogramadas: 0, noSePresento: 0, ultimaReprogramacion: '', sedes: {} };
+    mapa[normTxt_(nombre)] = p;
+    lista.push(p);
+    return p;
+  };
+  leerRegistros_().map(function (x) { return x.reg; })
+    .filter(function (r) { return r.paciente && r.fecha; })
+    .sort(function (a, b) { return a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0; })
+    .forEach(function (r) {
+      const p = mapa[normTxt_(r.paciente)] || nuevo(r.paciente);
+      if (r.fecha > hoy) {
+        // Registro con fecha futura: cuenta como cita agendada
+        if (!p.proxima || r.fecha < p.proxima) { p.proxima = r.fecha; p.proximaHora = r.hora; p.proximaSede = r.ubicacion; }
+        return;
+      }
+      p.consultas++;
+      if (!p.primera) p.primera = r.fecha;
+      p.ultima = r.fecha;
+      p.ultimaSede = r.ubicacion;
+      p.ultimoTipo = r.tipo;
+      p.sedes[r.ubicacion] = (p.sedes[r.ubicacion] || 0) + 1;
+    });
+
+  /** El paciente de un evento: coincidencia exacta, o la única que coincide por nombre. */
+  const buscar = function (nombre) {
+    const k = normTxt_(nombre);
+    if (!k) return null;
+    if (mapa[k]) return mapa[k];
+    const parecidos = lista.filter(function (p) { return mismoNombre_(p.nombre, nombre); });
+    return parecidos.length === 1 ? parecidos[0] : null;
+  };
+
+  // 2) Reprogramaciones y ausencias (citas marcadas en "No registradas")
+  leerTabla_(HOJAS.descartados).forEach(function (r) {
+    const motivo = normTxt_(r['Motivo']);
+    const reprogramo = motivo === 'cancelada o reprogramada';
+    const falto = motivo === 'no se presento';
+    if (!reprogramo && !falto) return;
+    const nombre = sugerirDesdeEvento_(r['Título'], '', cats).paciente;
+    if (!nombre) return;
+    const p = buscar(nombre) || nuevo(nombre);
+    if (reprogramo) p.reprogramadas++;
+    else p.noSePresento++;
+    const f = fechaStr_(r['Fecha']);
+    if (f && f > p.ultimaReprogramacion) p.ultimaReprogramacion = f;
+  });
+
+  // 3) Próximas citas agendadas en el calendario
+  const descartados = eventosDescartados_();
+  const ahora = new Date();
+  const hasta = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + DIAS_PROXIMAS_CITAS + 1);
+  let futuras = [];
+  try {
+    futuras = eventosEntre_(ahora, hasta, cfg, cats, avisos);
+  } catch (e) {
+    avisos.push('No se pudieron leer los calendarios: ' + e.message);
+  }
+  futuras.forEach(function (e) {
+    if (!e.paciente || descartados[e.id]) return;
+    const p = buscar(e.paciente);
+    if (!p || (p.proxima && p.proxima <= e.fecha)) return;
+    p.proxima = e.fecha;
+    p.proximaHora = e.hora;
+    p.proximaSede = e.ubicacion || '';
+  });
+
+  // 4) Estado de cada paciente
+  const pacientes = lista.map(function (p) {
+    const s = seg[normTxt_(p.nombre)] || {};
+    const limite = p.ultima ? sumarMeses_(p.ultima, meses) : '';
+    let estado;
+    if (s.estado === 'No dar seguimiento') estado = 'archivado';
+    else if (p.proxima) estado = 'agendado';
+    else if (!p.ultima) estado = 'sin-consulta';
+    else if (hoy >= limite) {
+      const contactoVigente = s.estado === 'Contactado' && s.fecha && s.fecha >= p.ultima && diasEntre_(s.fecha, hoy) < DIAS_CONTACTADO;
+      estado = contactoVigente ? 'contactado' : 'sin-volver';
+    } else if (diasEntre_(hoy, limite) <= DIAS_PRONTO) estado = 'pronto';
+    else estado = 'al-dia';
+    const sedeHabitual = Object.keys(p.sedes).sort(function (a, b) { return p.sedes[b] - p.sedes[a]; })[0] || p.ultimaSede;
+    return {
+      nombre: p.nombre,
+      estado: estado,
+      consultas: p.consultas,
+      primera: p.primera,
+      ultima: p.ultima,
+      diasSin: p.ultima ? diasEntre_(p.ultima, hoy) : null,
+      limite: limite,
+      sede: sedeHabitual || '',
+      ultimoTipo: p.ultimoTipo,
+      proxima: p.proxima,
+      proximaHora: p.proximaHora,
+      proximaSede: p.proximaSede,
+      reprogramadas: p.reprogramadas,
+      noSePresento: p.noSePresento,
+      ultimaReprogramacion: p.ultimaReprogramacion,
+      seguimiento: s.estado || '',
+      seguimientoFecha: s.fecha || '',
+      nota: s.nota || '',
+      avisado: s.aviso || '',
+    };
+  });
+
+  const cuenta = {};
+  pacientes.forEach(function (p) { cuenta[p.estado] = (cuenta[p.estado] || 0) + 1; });
+  cuenta.reprogramaron = pacientes.filter(function (p) { return p.reprogramadas + p.noSePresento > 0; }).length;
+
+  return {
+    hoy: hoy,
+    meses: meses,
+    diasProximas: DIAS_PROXIMAS_CITAS,
+    pacientes: pacientes,
+    cuenta: cuenta,
+    avisos: estadoAvisos_(cfg),
+    error: avisos.join(' '),
+  };
+}
+
+/** Marca un paciente como "Contactado", "No dar seguimiento" o lo devuelve al seguimiento normal (estado vacío). */
+function marcarSeguimiento(nombre, estado, nota) {
+  nombre = String(nombre || '').trim();
+  estado = String(estado || '').trim();
+  if (!nombre) throw new Error('Falta el nombre del paciente.');
+  if (estado && ESTADOS_SEGUIMIENTO.indexOf(estado) < 0) throw new Error('Estado no válido: ' + estado);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = hojaSeguimiento_();
+    const actual = leerSeguimiento_()[normTxt_(nombre)];
+    const hoy = aFecha_(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'));
+    const aviso = actual && actual.aviso ? aFecha_(actual.aviso) : '';
+    const fila = [nombre, estado, nota == null ? (actual ? actual.nota : '') : String(nota).trim(), estado ? hoy : '', aviso];
+    const n = actual ? actual.fila : sh.getLastRow() + 1;
+    sh.getRange(n, 1, 1, 5).setValues([fila]);
+  } finally {
+    lock.releaseLock();
+  }
+  return getSeguimiento();
+}
+
+/* ── Avisos por correo ── */
+
+const FUNCION_AVISO = 'avisarPacientesSinVolver';
+
+function correoAvisos_(cfg) {
+  const c = String(cfg['Correo para avisos'] || '').trim();
+  if (c) return c;
+  try { return Session.getEffectiveUser().getEmail(); } catch (e) { return ''; }
+}
+
+function estadoAvisos_(cfg) {
+  let activo = false;
+  try {
+    activo = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === FUNCION_AVISO; });
+  } catch (e) { /* sin permiso para ver activadores */ }
+  return { activo: activo, correo: correoAvisos_(cfg) };
+}
+
+/** Crea el aviso diario (7 a. m.) por correo. */
+function activarAvisos() {
+  desactivarAvisos_();
+  ScriptApp.newTrigger(FUNCION_AVISO).timeBased().everyDays(1).atHour(7).inTimezone(TZ).create();
+  const r = estadoAvisos_(config_());
+  if (!r.correo) throw new Error('No se encontró un correo para los avisos. Escríbalo en Config → "Correo para avisos".');
+  return r;
+}
+
+function desactivarAvisos() {
+  desactivarAvisos_();
+  return estadoAvisos_(config_());
+}
+
+function desactivarAvisos_() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === FUNCION_AVISO) ScriptApp.deleteTrigger(t);
+  });
+}
+
+/** Desde el menú de la hoja. */
+function activarAvisosMenu() {
+  const r = activarAvisos();
+  SpreadsheetApp.getUi().alert('Avisos activados', 'Cada día a las 7 a. m. se revisan los pacientes y se envía un correo a ' +
+    r.correo + ' si alguno cumplió ' + mesesSinAgendar_(config_()) + ' meses sin agendar.', SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+function desactivarAvisosMenu() {
+  desactivarAvisos();
+  SpreadsheetApp.getUi().alert('Avisos por correo desactivados.');
+}
+
+/**
+ * Revisa los pacientes y manda un correo con los que cumplieron el plazo sin agendar.
+ * Cada paciente se avisa una sola vez por ausencia (se anota en "Último aviso").
+ * todos = true: manda la lista completa de "sin volver", aunque ya se hubieran avisado.
+ */
+function avisarPacientesSinVolver(todos) {
+  todos = todos === true;
+  const cfg = config_();
+  const correo = correoAvisos_(cfg);
+  if (!correo) throw new Error('Falta el correo para los avisos (Config → "Correo para avisos").');
+  const r = getSeguimiento();
+  const sinVolver = r.pacientes.filter(function (p) { return p.estado === 'sin-volver'; });
+  const nuevos = sinVolver.filter(function (p) { return todos || !p.avisado || p.avisado < p.limite; });
+  if (!nuevos.length) return { enviados: 0, correo: correo, sinVolver: sinVolver.length };
+
+  nuevos.sort(function (a, b) { return a.ultima < b.ultima ? -1 : 1; });
+  const fecha = function (s) { return s ? Utilities.formatDate(aFecha_(s), TZ, 'dd/MM/yyyy') : ''; };
+  const esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  const filas = nuevos.map(function (p) {
+    const extra = [];
+    if (p.reprogramadas) extra.push('reprogramó ' + p.reprogramadas);
+    if (p.noSePresento) extra.push('no se presentó ' + p.noSePresento);
+    return '<tr>' +
+      '<td style="padding:6px 10px;border-bottom:1px solid #E6DECD"><b>' + esc(p.nombre) + '</b></td>' +
+      '<td style="padding:6px 10px;border-bottom:1px solid #E6DECD;text-align:center">' + fecha(p.ultima) + '</td>' +
+      '<td style="padding:6px 10px;border-bottom:1px solid #E6DECD;text-align:center">' + Math.floor(p.diasSin / 30) + ' meses</td>' +
+      '<td style="padding:6px 10px;border-bottom:1px solid #E6DECD">' + esc(p.sede) + ' · ' + esc(p.ultimoTipo) + '</td>' +
+      '<td style="padding:6px 10px;border-bottom:1px solid #E6DECD;text-align:center">' + p.consultas + '</td>' +
+      '<td style="padding:6px 10px;border-bottom:1px solid #E6DECD;color:#939A85">' + esc(extra.join(' · ')) + '</td></tr>';
+  }).join('');
+  let url = '';
+  try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { /* sin URL */ }
+  const n = nuevos.length;
+  const asunto = 'Hábitos · ' + n + (n === 1 ? ' paciente' : ' pacientes') + ' con más de ' + r.meses + ' meses sin agendar';
+  const html = '<div style="font-family:Arial,sans-serif;color:#304323">' +
+    '<h2 style="margin:0 0 6px">Pacientes para contactar</h2>' +
+    '<p style="margin:0 0 14px;color:#939A85">Llevan más de ' + r.meses + ' meses desde su última consulta y no tienen cita en el calendario.</p>' +
+    '<table style="border-collapse:collapse;font-size:14px"><tr style="background:#A8B77A">' +
+    ['Paciente', 'Última consulta', 'Sin venir', 'Sede · tipo', 'Consultas', 'Notas'].map(function (h) {
+      return '<th style="padding:6px 10px;text-align:left">' + h + '</th>';
+    }).join('') + '</tr>' + filas + '</table>' +
+    (url ? '<p style="margin-top:16px"><a href="' + url + '" style="background:#304323;color:#F7F2E8;padding:8px 14px;border-radius:16px;text-decoration:none">Abrir la app → Pacientes</a></p>' : '') +
+    '<p style="color:#939A85;font-size:12px;margin-top:16px">En la app puede marcarlos como "Contactado" o "No dar seguimiento".</p></div>';
+  MailApp.sendEmail({ to: correo, subject: asunto, htmlBody: html, name: 'Hábitos con propósito' });
+
+  // Anotar el aviso
+  const sh = hojaSeguimiento_();
+  const seg = leerSeguimiento_();
+  const hoy = aFecha_(r.hoy);
+  nuevos.forEach(function (p) {
+    const s = seg[normTxt_(p.nombre)];
+    if (s) sh.getRange(s.fila, 5).setValue(hoy);
+    else sh.getRange(sh.getLastRow() + 1, 1, 1, 5).setValues([[p.nombre, '', '', '', hoy]]);
+  });
+  return { enviados: n, correo: correo, sinVolver: sinVolver.length };
+}
+
+/** Botón "Enviar aviso ahora" de la app: manda la lista completa de pacientes sin volver. */
+function enviarAvisoAhora() {
+  const r = avisarPacientesSinVolver(true);
+  r.seguimiento = getSeguimiento();
+  return r;
 }

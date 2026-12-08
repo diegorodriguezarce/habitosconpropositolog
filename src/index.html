@@ -21,6 +21,7 @@
     <nav class="tabs" role="tablist">
       <button class="tab activa" data-vista="registrar" role="tab">Registrar</button>
       <button class="tab" data-vista="pendientes" role="tab">No registradas<span class="tab-badge oculto" id="tabPendCount"></span></button>
+      <button class="tab" data-vista="pacientes" role="tab">Pacientes<span class="tab-badge oculto" id="tabPacCount"></span></button>
       <button class="tab" data-vista="recientes" role="tab">Recientes</button>
       <button class="tab" data-vista="reportes" role="tab">Reportes</button>
     </nav>
@@ -170,6 +171,30 @@
         <div class="acciones">
           <button type="button" class="btn btn-sec" id="btnPendLimpiar">Quitar</button>
           <button type="button" class="btn btn-pri" id="btnMarcar">Marcar como…</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── Seguimiento de pacientes ───────────── -->
+    <section id="vista-pacientes" class="vista">
+      <h1 class="titulo">
+        <svg class="chispas" viewBox="0 0 44 44" aria-hidden="true"><g stroke="currentColor" stroke-width="5" stroke-linecap="round"><line x1="31" y1="4" x2="33" y2="15"/><line x1="12" y1="12" x2="20" y2="20"/><line x1="4" y1="33" x2="16" y2="32"/></g></svg>
+        Seguimiento de <span class="pill">pacientes</span>
+      </h1>
+      <p class="sutil" id="pacSub">Analizando pacientes…</p>
+      <div class="pac-filtros" id="pacFiltros" role="tablist"></div>
+      <input type="search" class="pac-buscar" id="pacBuscar" placeholder="Buscar paciente" autocomplete="off">
+      <div class="card card-pend" id="pacLista"><p class="vacio pac-vacio">Cargando…</p></div>
+      <div class="ocultos oculto" id="pacArchWrap">
+        <button type="button" class="btn-link" id="btnPacArch" aria-expanded="false"></button>
+        <div class="card card-pend oculto" id="pacArchLista"></div>
+      </div>
+      <div class="card pac-avisos" id="cardAvisos">
+        <h2>Avisos por correo</h2>
+        <p class="sutil" id="avisosTexto">—</p>
+        <div class="pac-avisos-acciones">
+          <button type="button" class="btn btn-pri" id="btnAvisos">Activar avisos</button>
+          <button type="button" class="btn btn-sec" id="btnAvisoAhora">Enviar lista ahora</button>
         </div>
       </div>
     </section>

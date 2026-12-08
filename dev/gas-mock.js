@@ -193,6 +193,7 @@
     });
     const props = {};
     const icsPorUrl = {};
+    const correos = [];
     return {
       _libro: libro,
       _creados: creados,
@@ -235,7 +236,24 @@
       PropertiesService: {
         getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }),
       },
-      ScriptApp: { getService: () => ({ getUrl: () => '' }) },
+      ScriptApp: (() => {
+        const lista = [];
+        const nuevo = (fn) => {
+          const t = { getHandlerFunction: () => fn };
+          const cadena = { timeBased: () => cadena, everyDays: () => cadena, atHour: () => cadena, inTimezone: () => cadena,
+            create: () => { lista.push(t); return t; } };
+          return cadena;
+        };
+        return {
+          getService: () => ({ getUrl: () => 'https://script.google.com/demo/exec' }),
+          newTrigger: nuevo,
+          getProjectTriggers: () => lista.slice(),
+          deleteTrigger: (t) => { const i = lista.indexOf(t); if (i >= 0) lista.splice(i, 1); },
+        };
+      })(),
+      MailApp: { sendEmail: (o) => { correos.push(o); } },
+      _correos: correos,
+      Session: { getEffectiveUser: () => ({ getEmail: () => 'habitos@demo' }) },
       HtmlService: blando({}),
     };
   }

@@ -34,6 +34,21 @@ const shim = `
   g({ fecha: f(dia), hora: '17:00', paciente: 'Sebastián Rojas', tipo: 'Pareja control',
     ubicacion: 'Escazú', pago1: 32000 });
 
+  // Historial para la pestaña Pacientes (días atrás)
+  const atras = (n) => Utilities.formatDate(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - n), '', 'yyyy-MM-dd');
+  g({ fecha: atras(160), hora: '09:00', paciente: 'Carolina Méndez', tipo: 'Primera vez', ubicacion: 'Escazú', pago1: 50000 });
+  g({ fecha: atras(96), hora: '09:00', paciente: 'Carolina Méndez', tipo: 'Control', ubicacion: 'Escazú', pago1: 35000 });
+  g({ fecha: atras(71), hora: '10:00', paciente: 'Fernando Vargas', tipo: 'Control', ubicacion: 'Curridabat', pago1: 30000 });
+  g({ fecha: atras(52), hora: '11:00', paciente: 'Lucía Campos', tipo: 'Control', ubicacion: 'Domicilio', pago1: 30000 });
+  g({ fecha: atras(80), hora: '08:00', paciente: 'María Fernández', tipo: 'Control', ubicacion: 'Escazú', pago1: 35000 });
+  g({ fecha: atras(130), hora: '08:00', paciente: 'Rodrigo Pérez', tipo: 'Control', ubicacion: 'Virtual', pago1: 28000 });
+  hoja_('Eventos descartados').getRange(2, 1, 3, 6).setValues([
+    ['d1', aFecha_(atras(40)), '10:00', 'Control Fernando Vargas', 'Cancelada o reprogramada', new Date()],
+    ['d2', aFecha_(atras(25)), '10:00', 'Fernando Vargas - Control', 'Cancelada o reprogramada', new Date()],
+    ['d3', aFecha_(atras(12)), '09:00', 'Lucía Campos control', 'No se presentó', new Date()],
+  ]);
+  marcarSeguimiento('Rodrigo Pérez', 'No dar seguimiento');
+
   // google.script.run simulado (asíncrono y con la misma restricción de no devolver Date)
   function revisar(o, ruta) {
     if (Object.prototype.toString.call(o) === '[object Date]') throw new Error('Date en ' + ruta + ': google.script.run no lo permite');

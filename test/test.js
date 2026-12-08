@@ -47,7 +47,7 @@ prueba('setup crea las hojas con tarifas, comisiones, seguro y descuento inicial
   ctx.setup();
   const nombres = ctx._libro.getSheets().map((h) => h.getName());
   igual(nombres, ['Registros', 'Tarifas', 'Ubicaciones', 'Aseguradoras', 'Descuentos', 'Tipos de cita', 'Formas de pago', 'Config',
-    'Eventos descartados']);
+    'Eventos descartados', 'Seguimiento pacientes']);
   const t = hoja(ctx, 'Tarifas');
   igual(t.getRange(1, 1, 6, 4).getValues(), [
     ['Tipo de cita', 'Escazú', 'Curridabat', 'Domicilio'],
@@ -59,7 +59,7 @@ prueba('setup crea las hojas con tarifas, comisiones, seguro y descuento inicial
   ]);
   const reg = hoja(ctx, 'Registros');
   assert.strictEqual(reg.getRange(1, 1, 1, reg.getLastColumn()).getValues()[0].length, 21);
-  assert.strictEqual(hoja(ctx, 'Config').getLastRow(), 9, 'Config no debe duplicar claves');
+  assert.strictEqual(hoja(ctx, 'Config').getLastRow(), 11, 'Config no debe duplicar claves');
   igual(hoja(ctx, 'Formas de pago').getRange(2, 1, 2, 1).getValues(), [['SINPE'], ['Tarjeta']]);
   igual(hoja(ctx, 'Ubicaciones').getRange(2, 1, 3, 3).getValues(), [
     ['Escazú', 'Andrea R.', 0.4],
@@ -523,7 +523,7 @@ prueba('pestañas ocultas: la app sigue funcionando y reparar hojas no las muest
   ctx.setup();
   const ocultas = ctx._libro.getSheets().filter((h) => h.isSheetHidden()).map((h) => h.getName());
   igual(ocultas, ['Registros', 'Tarifas', 'Ubicaciones', 'Aseguradoras', 'Descuentos', 'Tipos de cita', 'Formas de pago', 'Config',
-    'Eventos descartados']);
+    'Eventos descartados', 'Seguimiento pacientes']);
   const b = ctx.getBootstrap();
   assert.strictEqual(b.tarifas['Control']['Escazú'], 35000);
   const r = ctx.guardarRegistro({ fecha: '2026-10-01', paciente: 'A', tipo: 'Control', ubicacion: 'Escazú', pago1: 35000, forma1: 'SINPE' });
@@ -632,6 +632,108 @@ prueba('iCal: zonas horarias, repeticiones, excepciones y duplicados', () => {
   const r = ctx.getEventos('2026-10-13');
   assert.ok(r.error.includes('404'));
   assert.ok(r.eventos.length > 0);
+});
+
+/* ───────── Seguimiento de pacientes ───────── */
+
+function entornoPacientes() {
+  const ctx = nuevoEntorno();
+  // Solo el calendario de Escazú (sin el principal de demostración)
+  const u = hoja(ctx, 'Ubicaciones');
+  const cab = u.getRange(1, 1, 1, u.getLastColumn()).getValues()[0];
+  u.getRange(2, cab.indexOf('Calendario') + 1).setValue('Agenda Escazú');
+  ctx._eventosPorCalendario['Agenda Escazú'] = [[10, 0, 60, 'Control Sofía Rojas', '']];
+  const isoD = (dias) => {
+    const d = new Date();
+    d.setDate(d.getDate() - dias);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  };
+  const g = (paciente, dias, ubicacion) => ctx.guardarRegistro({
+    fecha: isoD(dias), paciente, tipo: 'Control', ubicacion: ubicacion || 'Escazú', pago1: 35000, forma1: 'SINPE' });
+  g('Pedro Soto', 200);
+  g('Pedro Soto', 75, 'Curridabat');
+  g('Lucía Mora', 52);
+  g('Sofía Rojas', 80);
+  g('Raúl Vega', 10);
+  g('Marta Quesada', 90);
+  // Reprogramaciones y ausencias marcadas en "No registradas"
+  const d = hoja(ctx, 'Eventos descartados');
+  d.getRange(2, 1, 3, 5).setValues([
+    ['e1', isoD(40), '10:00', 'Control Pedro Soto', 'Cancelada o reprogramada'],
+    ['e2', isoD(20), '10:00', 'Control - Pedro', 'Cancelada o reprogramada'],
+    ['e3', isoD(5), '09:00', 'Primera vez Elena Castro', 'No se presentó'],
+  ]);
+  return { ctx, isoD };
+}
+
+prueba('pacientes: sin volver, pronto, agendados, al día y reprogramaciones', () => {
+  const { ctx, isoD } = entornoPacientes();
+  const r = ctx.getSeguimiento();
+  sinFechas(r);
+  assert.strictEqual(r.meses, 2);
+  const por = (n) => r.pacientes.find((p) => p.nombre === n);
+  const pedro = por('Pedro Soto');
+  igual([pedro.estado, pedro.consultas, pedro.ultima, pedro.diasSin, pedro.reprogramadas, pedro.ultimaReprogramacion],
+    ['sin-volver', 2, isoD(75), 75, 2, isoD(20)]);
+  assert.ok(['Escazú', 'Curridabat'].includes(pedro.sede));
+  assert.strictEqual(por('Lucía Mora').estado, 'pronto');
+  const sofia = por('Sofía Rojas');
+  igual([sofia.estado, sofia.proximaHora, sofia.proximaSede], ['agendado', '10:00', 'Escazú']);
+  assert.ok(sofia.proxima > r.hoy || sofia.proxima === r.hoy);
+  assert.strictEqual(por('Raúl Vega').estado, 'al-dia');
+  const nueva = por('Elena Castro');
+  igual([nueva.estado, nueva.consultas, nueva.noSePresento], ['sin-consulta', 0, 1]);
+  igual([r.cuenta['sin-volver'], r.cuenta.pronto, r.cuenta.agendado, r.cuenta.reprogramaron], [2, 1, 1, 2]);
+  assert.strictEqual(r.error, '');
+
+  // Contactado: deja de contar como "sin volver"; No dar seguimiento: archivado; vacío: vuelve
+  let s = ctx.marcarSeguimiento('Pedro Soto', 'Contactado', 'Le escribí por WhatsApp');
+  const p2 = s.pacientes.find((p) => p.nombre === 'Pedro Soto');
+  igual([p2.estado, p2.seguimiento, p2.nota, p2.seguimientoFecha], ['contactado', 'Contactado', 'Le escribí por WhatsApp', s.hoy]);
+  s = ctx.marcarSeguimiento('Marta Quesada', 'No dar seguimiento');
+  assert.strictEqual(s.pacientes.find((p) => p.nombre === 'Marta Quesada').estado, 'archivado');
+  s = ctx.marcarSeguimiento('Marta Quesada', '');
+  assert.strictEqual(s.pacientes.find((p) => p.nombre === 'Marta Quesada').estado, 'sin-volver');
+  assert.strictEqual(hoja(ctx, 'Seguimiento pacientes').getLastRow(), 3, 'una fila por paciente');
+  assert.throws(() => ctx.marcarSeguimiento('X', 'Otro'), /no válido/);
+
+  // El plazo sale de Config
+  const cfg = hoja(ctx, 'Config');
+  const fila = cfg.getRange(1, 1, cfg.getLastRow(), 1).getValues().findIndex((x) => x[0] === 'Meses sin agendar para avisar') + 1;
+  cfg.getRange(fila, 2).setValue(3);
+  assert.strictEqual(ctx.getSeguimiento().pacientes.find((p) => p.nombre === 'Marta Quesada').estado, 'pronto');
+});
+
+prueba('pacientes: aviso por correo una vez por ausencia, y activador diario', () => {
+  const { ctx } = entornoPacientes();
+  igual(ctx.getSeguimiento().avisos, { activo: false, correo: 'habitos@demo' });
+  igual(ctx.activarAvisos(), { activo: true, correo: 'habitos@demo' });
+  ctx.activarAvisos();
+  assert.strictEqual(ctx.ScriptApp.getProjectTriggers().length, 1, 'no duplica el activador');
+
+  let r = ctx.avisarPacientesSinVolver();
+  igual([r.enviados, r.sinVolver], [2, 2]);
+  const correo = ctx._correos[0];
+  assert.strictEqual(correo.to, 'habitos@demo');
+  assert.ok(correo.subject.includes('2 pacientes con más de 2 meses sin agendar'));
+  assert.ok(correo.htmlBody.includes('Pedro Soto') && correo.htmlBody.includes('Marta Quesada') && correo.htmlBody.includes('reprogramó 2'));
+  assert.ok(!correo.htmlBody.includes('Lucía') && !correo.htmlBody.includes('Sofía'));
+
+  // Al día siguiente no se repite
+  r = ctx.avisarPacientesSinVolver();
+  igual([r.enviados, ctx._correos.length], [0, 1]);
+  // "Enviar aviso ahora" manda la lista completa
+  r = ctx.enviarAvisoAhora();
+  igual([r.enviados, ctx._correos.length], [2, 2]);
+  assert.strictEqual(r.seguimiento.pacientes.find((p) => p.nombre === 'Pedro Soto').avisado, r.seguimiento.hoy);
+
+  // Correo en Config
+  const cfg = hoja(ctx, 'Config');
+  const fila = cfg.getRange(1, 1, cfg.getLastRow(), 1).getValues().findIndex((x) => x[0] === 'Correo para avisos') + 1;
+  cfg.getRange(fila, 2).setValue('moni@demo');
+  ctx.enviarAvisoAhora();
+  assert.strictEqual(ctx._correos[2].to, 'moni@demo');
+  igual(ctx.desactivarAvisos(), { activo: false, correo: 'moni@demo' });
 });
 
 let fallas = 0;

@@ -742,7 +742,192 @@
     $$('.tab').forEach((x) => x.classList.toggle('activa', x.dataset.vista === v));
     if (v === 'reportes' && !S.reporte) cargarReporte();
     if (v === 'pendientes') cargarPendientes();
+    if (v === 'pacientes') cargarSeguimiento();
     window.scrollTo({ top: 0 });
+  }
+
+  /* ───────── Seguimiento de pacientes ───────── */
+  const FILTROS_PAC = [
+    ['sin-volver', 'Sin agendar'],
+    ['pronto', 'Por cumplir'],
+    ['reprogramaron', 'Reprogramaron'],
+    ['agendado', 'Con cita'],
+    ['al-dia', 'Al día'],
+    ['todos', 'Todos'],
+  ];
+
+  async function cargarSeguimiento() {
+    try {
+      recibirSeguimiento(await api('getSeguimiento'));
+    } catch (e) {
+      $('#pacSub').textContent = 'No se pudo analizar: ' + mensajeError(e);
+    }
+  }
+
+  function recibirSeguimiento(r) {
+    S.seg = r;
+    if (!S.pacFiltro) S.pacFiltro = r.cuenta['sin-volver'] ? 'sin-volver' : 'todos';
+    const n = r.cuenta['sin-volver'] || 0;
+    const badge = $('#tabPacCount');
+    badge.textContent = n > 99 ? '99+' : String(n);
+    badge.classList.toggle('oculto', !n);
+    pintarSeguimiento();
+  }
+
+  const fechaMedia = (s) => aFecha(s).toLocaleDateString('es-CR', { day: 'numeric', month: 'short', year: 'numeric' });
+  function tiempoSin(dias) {
+    if (dias === null || dias === undefined) return '';
+    if (dias < 45) return dias === 1 ? '1 día' : dias + ' días';
+    const meses = Math.floor(dias / 30.4);
+    const resto = Math.round(dias - meses * 30.4);
+    return meses + (meses === 1 ? ' mes' : ' meses') + (resto >= 7 ? ' y ' + resto + ' días' : '');
+  }
+
+  function enFiltro(p, f) {
+    if (p.estado === 'archivado') return false;
+    if (f === 'todos') return true;
+    if (f === 'reprogramaron') return p.reprogramadas + p.noSePresento > 0;
+    if (f === 'al-dia') return p.estado === 'al-dia' || p.estado === 'contactado';
+    return p.estado === f;
+  }
+
+  function ordenarPac(lista, f) {
+    const por = {
+      'sin-volver': (a, b) => b.diasSin - a.diasSin,
+      pronto: (a, b) => (a.limite < b.limite ? -1 : 1),
+      reprogramaron: (a, b) => (b.reprogramadas + b.noSePresento) - (a.reprogramadas + a.noSePresento) || (a.ultimaReprogramacion < b.ultimaReprogramacion ? 1 : -1),
+      agendado: (a, b) => (a.proxima < b.proxima ? -1 : 1),
+      'al-dia': (a, b) => (a.ultima < b.ultima ? 1 : -1),
+    }[f] || ((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    return lista.slice().sort(por);
+  }
+
+  function itemPaciente(p) {
+    const tag = {
+      'sin-volver': ['sin-volver', tiempoSin(p.diasSin) + ' sin agendar'],
+      pronto: ['pronto', 'Cumple ' + S.seg.meses + ' meses el ' + fechaCorta(p.limite)],
+      agendado: ['agendado', 'Cita ' + fechaCorta(p.proxima) + (p.proximaHora ? ' · ' + p.proximaHora : '')],
+      'al-dia': ['al-dia', 'Al día'],
+      contactado: ['contactado', 'Contactado ' + (p.seguimientoFecha ? fechaCorta(p.seguimientoFecha) : '')],
+      'sin-consulta': ['', 'Nunca vino'],
+      archivado: ['', 'Sin seguimiento'],
+    }[p.estado] || ['', ''];
+    const meta = [];
+    if (p.ultima) {
+      meta.push('Última: ' + fechaMedia(p.ultima) + (p.estado !== 'sin-volver' ? ' (hace ' + tiempoSin(p.diasSin) + ')' : ''));
+      meta.push(p.sede + (p.ultimoTipo ? ' · ' + p.ultimoTipo : ''));
+      meta.push(p.consultas === 1 ? '1 consulta' : p.consultas + ' consultas');
+    }
+    const repro = [];
+    if (p.reprogramadas) repro.push('Reprogramó ' + (p.reprogramadas === 1 ? '1 vez' : p.reprogramadas + ' veces'));
+    if (p.noSePresento) repro.push('No se presentó ' + (p.noSePresento === 1 ? '1 vez' : p.noSePresento + ' veces'));
+    const botones = [];
+    const b = (estado, txt, clase) => '<button type="button" class="btn-mini ' + (clase || '') + '" data-pac="' + esc(p.nombre) + '" data-estado="' + estado + '">' + txt + '</button>';
+    if (p.estado === 'archivado') botones.push(b('', 'Reactivar'));
+    else {
+      if (p.estado === 'contactado') botones.push(b('', 'Quitar contacto', 'suave'));
+      else if (p.estado !== 'agendado') botones.push(b('Contactado', 'Contactado', 'pri'));
+      botones.push(b('No dar seguimiento', 'No dar seguimiento', 'suave'));
+    }
+    return '<div class="pac-item">' +
+      '<div class="pac-info">' +
+        '<div class="pac-nombre">' + esc(p.nombre) + (tag[1] ? '<span class="pac-tag ' + tag[0] + '">' + esc(tag[1]) + '</span>' : '') +
+          (repro.length ? '<span class="pac-tag repro">' + esc(repro.join(' · ')) + '</span>' : '') + '</div>' +
+        (meta.length ? '<div class="pac-meta">' + esc(meta.join(' · ')) + '</div>' : '') +
+        (p.ultimaReprogramacion ? '<div class="pac-meta">Última reprogramación: ' + esc(fechaMedia(p.ultimaReprogramacion)) + '</div>' : '') +
+        (p.seguimiento === 'Contactado' && p.estado !== 'contactado' && p.seguimientoFecha
+          ? '<div class="pac-meta">Contactado el ' + esc(fechaMedia(p.seguimientoFecha)) + '</div>' : '') +
+        (p.nota ? '<div class="pac-meta nota">' + esc(p.nota) + '</div>' : '') +
+      '</div>' +
+      '<div class="pac-acciones">' + botones.join('') + '</div>' +
+    '</div>';
+  }
+
+  function pintarSeguimiento() {
+    const r = S.seg;
+    if (!r) return;
+    const activos = r.pacientes.filter((p) => p.estado !== 'archivado');
+    $('#pacFiltros').innerHTML = FILTROS_PAC.map(([f, txt]) => {
+      const n = activos.filter((p) => enFiltro(p, f)).length;
+      return '<button type="button" class="pac-filtro' + (S.pacFiltro === f ? ' activo' : '') + (f === 'sin-volver' && n ? ' alerta' : '') +
+        '" data-f="' + f + '"><b>' + n + '</b><span>' + txt + '</span></button>';
+    }).join('');
+    $$('#pacFiltros .pac-filtro').forEach((x) => x.addEventListener('click', () => { S.pacFiltro = x.dataset.f; pintarSeguimiento(); }));
+
+    const q = norm(val('pacBuscar'));
+    const f = S.pacFiltro;
+    const lista = ordenarPac(activos.filter((p) => (q ? norm(p.nombre).includes(q) : enFiltro(p, f))), q ? 'todos' : f);
+    const vacio = {
+      'sin-volver': 'Nadie lleva más de ' + r.meses + ' meses sin agendar. 🎉',
+      pronto: 'Nadie está por cumplir ' + r.meses + ' meses sin agendar.',
+      reprogramaron: 'Nadie ha reprogramado. Las reprogramaciones salen de las citas marcadas en "No registradas".',
+      agendado: 'No hay citas agendadas en los próximos ' + r.diasProximas + ' días para pacientes de la bitácora.',
+    }[q ? '' : f] || 'Sin pacientes.';
+    $('#pacLista').innerHTML = lista.length ? lista.map(itemPaciente).join('') : '<p class="vacio pac-vacio">' + esc(vacio) + '</p>';
+
+    const n = r.cuenta['sin-volver'] || 0;
+    $('#pacSub').textContent = (n
+      ? n + (n === 1 ? ' paciente lleva' : ' pacientes llevan') + ' más de ' + r.meses + ' meses sin agendar.'
+      : 'Nadie lleva más de ' + r.meses + ' meses sin agendar.') +
+      ' Se revisan las citas del calendario de los próximos ' + r.diasProximas + ' días.' + (r.error ? ' ⚠ ' + r.error : '');
+
+    const arch = r.pacientes.filter((p) => p.estado === 'archivado');
+    $('#pacArchWrap').classList.toggle('oculto', !arch.length);
+    $('#btnPacArch').textContent = (S.verArch ? 'Ocultar ' : 'Ver ') + arch.length + (arch.length === 1 ? ' paciente' : ' pacientes') + ' sin seguimiento';
+    $('#btnPacArch').setAttribute('aria-expanded', S.verArch ? 'true' : 'false');
+    $('#pacArchLista').classList.toggle('oculto', !S.verArch);
+    $('#pacArchLista').innerHTML = arch.map(itemPaciente).join('');
+
+    $$('#vista-pacientes [data-pac]').forEach((x) => x.addEventListener('click', () => marcarPaciente(x.dataset.pac, x.dataset.estado, x)));
+
+    const av = r.avisos || {};
+    $('#avisosTexto').textContent = av.activo
+      ? 'Activos: cada día a las 7 a. m. se envía un correo a ' + (av.correo || 'la cuenta de Hábitos') + ' con los pacientes que cumplen ' + r.meses + ' meses sin agendar (una vez por paciente).'
+      : 'Desactivados. Al activarlos, cada día a las 7 a. m. se revisa y se envía un correo a ' + (av.correo || 'la cuenta de Hábitos') + ' cuando un paciente cumple ' + r.meses + ' meses sin agendar.';
+    $('#btnAvisos').textContent = av.activo ? 'Desactivar avisos' : 'Activar avisos';
+    $('#btnAvisos').className = 'btn ' + (av.activo ? 'btn-sec' : 'btn-pri');
+  }
+
+  async function marcarPaciente(nombre, estado, btn) {
+    if (estado === 'No dar seguimiento' &&
+      !(await confirmar('¿Dejar de dar seguimiento a ' + nombre + '? No va a salir en los avisos. Se puede reactivar.', 'No dar seguimiento'))) return;
+    btn.disabled = true;
+    try {
+      recibirSeguimiento(await api('marcarSeguimiento', nombre, estado, null));
+      toast(estado ? nombre + ': ' + estado.toLowerCase() : nombre + ' vuelve al seguimiento');
+    } catch (e) {
+      btn.disabled = false;
+      toast(mensajeError(e), 'error');
+    }
+  }
+
+  async function alternarAvisos() {
+    const activo = S.seg && S.seg.avisos && S.seg.avisos.activo;
+    const b = $('#btnAvisos');
+    b.disabled = true;
+    try {
+      S.seg.avisos = await api(activo ? 'desactivarAvisos' : 'activarAvisos');
+      pintarSeguimiento();
+      toast(activo ? 'Avisos desactivados' : 'Avisos activados ✓');
+    } catch (e) {
+      toast(mensajeError(e), 'error');
+    } finally {
+      b.disabled = false;
+    }
+  }
+
+  async function avisoAhora() {
+    const b = $('#btnAvisoAhora');
+    b.disabled = true;
+    try {
+      const r = await api('enviarAvisoAhora');
+      recibirSeguimiento(r.seguimiento);
+      toast(r.enviados ? 'Correo enviado a ' + r.correo + ' (' + r.enviados + (r.enviados === 1 ? ' paciente)' : ' pacientes)') : 'No hay pacientes sin agendar: no se envió correo');
+    } catch (e) {
+      toast(mensajeError(e), 'error');
+    } finally {
+      b.disabled = false;
+    }
   }
 
   /* ───────── Inicio ───────── */
@@ -758,6 +943,10 @@
     $('#montoDescuentoOtro').addEventListener('input', () => { actualizarVista(); repartirPagos(); });
     $('#pago1').addEventListener('input', actualizarResumen);
     $('#btnExportar').addEventListener('click', exportar);
+    $('#pacBuscar').addEventListener('input', pintarSeguimiento);
+    $('#btnPacArch').addEventListener('click', () => { S.verArch = !S.verArch; pintarSeguimiento(); });
+    $('#btnAvisos').addEventListener('click', alternarAvisos);
+    $('#btnAvisoAhora').addEventListener('click', avisoAhora);
     $('#pendTodos').addEventListener('change', (e) => {
       S.pendSel = new Set(e.target.checked ? S.pendientes.map((x) => x.id) : []);
       pintarPendientes();
@@ -840,6 +1029,7 @@
       actualizarVista();
       cargarEventos();
       cargarPendientes();
+      cargarSeguimiento();
     } catch (e) {
       toast('No se pudo cargar: ' + mensajeError(e), 'error');
     } finally {
