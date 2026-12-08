@@ -47,7 +47,8 @@ prueba('setup crea las hojas con tarifas, comisiones, seguro y descuento inicial
   ctx.setup();
   const nombres = ctx._libro.getSheets().map((h) => h.getName());
   igual(nombres, ['Registros', 'Tarifas', 'Ubicaciones', 'Aseguradoras', 'Descuentos', 'Tipos de cita', 'Formas de pago', 'Config',
-    'Eventos descartados', 'Seguimiento pacientes']);
+    'Eventos descartados', 'Seguimiento pacientes', 'Cambios de agenda', 'Agenda (foto)']);
+  igual(ctx._libro.getSheets().filter((h) => h.isSheetHidden()).map((h) => h.getName()), ['Agenda (foto)']);
   const t = hoja(ctx, 'Tarifas');
   igual(t.getRange(1, 1, 6, 4).getValues(), [
     ['Tipo de cita', 'Escazú', 'Curridabat', 'Domicilio'],
@@ -504,7 +505,9 @@ prueba('no registradas: solo citas, no reuniones ni eventos personales', () => {
 
   // Lo que se marca "No es consulta" no vuelve a salir aunque sea otro día (reuniones que se repiten)
   const equipo = r.pendientes.find((e) => e.titulo === 'Equipo marketing');
-  const r2 = ctx.descartarEvento(equipo, 'No es consulta');
+  ctx.descartarEvento(equipo, 'No es consulta');
+  cfg.getRange(filaDias, 2).setValue(2);   // anteayer también tiene "Equipo marketing" (sin depender de la hora)
+  const r2 = ctx.getPendientes();
   assert.ok(!r2.pendientes.some((e) => e.titulo === 'Equipo marketing'), 'ningún día');
   assert.ok(r2.ocultos.some((e) => e.titulo === 'Equipo marketing' && e.noEsCita.includes('No es consulta')));
 
@@ -523,7 +526,7 @@ prueba('pestañas ocultas: la app sigue funcionando y reparar hojas no las muest
   ctx.setup();
   const ocultas = ctx._libro.getSheets().filter((h) => h.isSheetHidden()).map((h) => h.getName());
   igual(ocultas, ['Registros', 'Tarifas', 'Ubicaciones', 'Aseguradoras', 'Descuentos', 'Tipos de cita', 'Formas de pago', 'Config',
-    'Eventos descartados', 'Seguimiento pacientes']);
+    'Eventos descartados', 'Agenda (foto)']);
   const b = ctx.getBootstrap();
   assert.strictEqual(b.tarifas['Control']['Escazú'], 35000);
   const r = ctx.guardarRegistro({ fecha: '2026-10-01', paciente: 'A', tipo: 'Control', ubicacion: 'Escazú', pago1: 35000, forma1: 'SINPE' });
@@ -706,10 +709,11 @@ prueba('pacientes: sin volver, pronto, agendados, al día y reprogramaciones', (
 
 prueba('pacientes: aviso por correo una vez por ausencia, y activador diario', () => {
   const { ctx } = entornoPacientes();
-  igual(ctx.getSeguimiento().avisos, { activo: false, correo: 'habitos@demo' });
-  igual(ctx.activarAvisos(), { activo: true, correo: 'habitos@demo' });
+  igual(ctx.getSeguimiento().avisos, { activo: false, correo: 'habitos@demo', agenda: true });
+  igual(ctx.activarAvisos(), { activo: true, correo: 'habitos@demo', agenda: true });
   ctx.activarAvisos();
-  assert.strictEqual(ctx.ScriptApp.getProjectTriggers().length, 1, 'no duplica el activador');
+  assert.strictEqual(ctx.ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'avisarPacientesSinVolver').length, 1,
+    'no duplica el activador');
 
   let r = ctx.avisarPacientesSinVolver();
   igual([r.enviados, r.sinVolver], [2, 2]);
@@ -733,7 +737,74 @@ prueba('pacientes: aviso por correo una vez por ausencia, y activador diario', (
   cfg.getRange(fila, 2).setValue('moni@demo');
   ctx.enviarAvisoAhora();
   assert.strictEqual(ctx._correos[2].to, 'moni@demo');
-  igual(ctx.desactivarAvisos(), { activo: false, correo: 'moni@demo' });
+  igual(ctx.desactivarAvisos(), { activo: false, correo: 'moni@demo', agenda: true });
+});
+
+prueba('agenda: detecta citas movidas de día, borradas, borradas y creadas de nuevo, y no se confunde', () => {
+  const { ctx, isoD } = entornoPacientes();
+  const cal = ctx._eventosPorCalendario['Agenda Escazú'];
+  cal.length = 0;   // solo citas sueltas (las que se repiten todos los días no cuentan)
+  const en = (dias, h) => { const d = new Date(); d.setDate(d.getDate() + dias); d.setHours(h, 0, 0, 0); return d; };
+  const cita = (id, dias, titulo) => ({ id, inicio: en(dias, 10), dur: 60, titulo });
+  cal.push(cita('a', 5, 'Control Pedro Soto'), cita('b', 8, 'Control Marta Quesada'), cita('c', 12, 'Lucía Mora control'),
+    cita('d', 3, 'Control Raúl Vega'), cita('e', 20, 'Primera vez Elena Castro'), cita('f', 6, 'Almuerzo con mamá'));
+
+  // 1.ª revisión: solo guarda la foto
+  let r = ctx.revisarAgenda();
+  igual([r.ok, r.primera, r.citas, r.cambios.length], [true, false, 5, 0]);
+  // (setup ya tomó una primera foto vacía; "Almuerzo" no es cita y no entra)
+  assert.strictEqual(hoja(ctx, 'Agenda (foto)').isSheetHidden(), true);
+  assert.strictEqual(hoja(ctx, 'Cambios de agenda').getLastRow(), 1, 'las citas nuevas no son cambios');
+
+  // Al día siguiente: Pedro movida a otro día, Marta borrada, Lucía borrada y creada de nuevo otro día,
+  // Raúl movida de hora el mismo día (no cuenta), Elena sigue igual
+  cal.splice(0, cal.length,
+    cita('a', 15, 'Control Pedro Soto'),
+    cita('c2', 19, 'Control Lucía Mora'),
+    { id: 'd', inicio: en(3, 15), dur: 60, titulo: 'Control Raúl Vega' },
+    cita('e', 20, 'Primera vez Elena Castro'));
+  r = ctx.revisarAgenda();
+  igual(r.cambios.map((c) => [c.paciente, c.cambio, c.de.slice(0, 10), c.a.slice(0, 10)]), [
+    ['Pedro Soto', 'Reprogramada', isoD(-5), isoD(-15)],
+    ['Marta Quesada', 'Cancelada', isoD(-8), ''],
+    ['Lucía Mora', 'Reprogramada', isoD(-12), isoD(-19)],
+  ]);
+  const shc = hoja(ctx, 'Cambios de agenda');
+  assert.strictEqual(shc.getLastRow(), 4);
+  // Sin cambios nuevos no se repite nada
+  igual(ctx.revisarAgenda().cambios, []);
+  assert.strictEqual(shc.getLastRow(), 4);
+
+  // Se suman en Pacientes
+  const s = ctx.getSeguimiento();
+  const por = (n) => s.pacientes.find((p) => p.nombre === n);
+  igual([por('Pedro Soto').reprogramadas, por('Pedro Soto').ultimoCambio.cambio, por('Pedro Soto').ultimoCambio.a], [3, 'Reprogramada', isoD(-15)]);
+  igual([por('Marta Quesada').canceladas, por('Marta Quesada').reprogramadas], [1, 0]);
+  igual([por('Lucía Mora').reprogramadas, por('Raúl Vega').reprogramadas], [1, 0]);
+  assert.strictEqual(s.cuenta.reprogramaron, 4);
+  ctx.avisarPacientesSinVolver();
+  assert.ok(ctx._correos[0].htmlBody.includes('canceló 1'));
+
+  // Si desaparece la mayoría de golpe (cambio de calendarios), no se anotan como canceladas
+  cal.push(cita('g', 30, 'Control Ana Brenes'), cita('h', 31, 'Control José Mora'), cita('i', 32, 'Control Luis Arce'));
+  ctx.revisarAgenda();
+  cal.length = 0;
+  r = ctx.revisarAgenda();
+  igual([r.cambios.length, shc.getLastRow()], [0, 4]);
+  assert.ok(r.aviso.includes('de golpe'));
+
+  // Si un calendario no se puede leer, no se compara ni se toca la foto
+  const u = hoja(ctx, 'Ubicaciones');
+  u.getRange(2, u.getRange(1, 1, 1, u.getLastColumn()).getValues()[0].indexOf('Calendario') + 1).setValue('No existe');
+  r = ctx.revisarAgenda();
+  igual([r.ok, r.cambios.length], [false, 0]);
+  assert.ok(r.error.includes('No existe'));
+
+  // Activador de cada noche: uno solo, aunque se reparen las hojas o se activen los avisos
+  ctx.setup();
+  ctx.activarAvisos();
+  const fns = ctx.ScriptApp.getProjectTriggers().map((t) => t.getHandlerFunction()).sort();
+  igual(fns, ['avisarPacientesSinVolver', 'revisarAgenda']);
 });
 
 let fallas = 0;

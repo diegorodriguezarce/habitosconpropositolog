@@ -786,7 +786,7 @@
   function enFiltro(p, f) {
     if (p.estado === 'archivado') return false;
     if (f === 'todos') return true;
-    if (f === 'reprogramaron') return p.reprogramadas + p.noSePresento > 0;
+    if (f === 'reprogramaron') return p.reprogramadas + p.noSePresento + (p.canceladas || 0) > 0;
     if (f === 'al-dia') return p.estado === 'al-dia' || p.estado === 'contactado';
     return p.estado === f;
   }
@@ -820,7 +820,12 @@
     }
     const repro = [];
     if (p.reprogramadas) repro.push('Reprogramó ' + (p.reprogramadas === 1 ? '1 vez' : p.reprogramadas + ' veces'));
+    if (p.canceladas) repro.push('Canceló ' + (p.canceladas === 1 ? '1 vez' : p.canceladas + ' veces'));
     if (p.noSePresento) repro.push('No se presentó ' + (p.noSePresento === 1 ? '1 vez' : p.noSePresento + ' veces'));
+    const uc = p.ultimoCambio;
+    const cambio = !uc ? '' : uc.cambio === 'Reprogramada'
+      ? 'En el calendario movió la cita del ' + fechaMedia(uc.de) + ' al ' + fechaMedia(uc.a)
+      : 'En el calendario se borró su cita del ' + fechaMedia(uc.de);
     const botones = [];
     const b = (estado, txt, clase) => '<button type="button" class="btn-mini ' + (clase || '') + '" data-pac="' + esc(p.nombre) + '" data-estado="' + estado + '">' + txt + '</button>';
     if (p.estado === 'archivado') botones.push(b('', 'Reactivar'));
@@ -834,7 +839,8 @@
         '<div class="pac-nombre">' + esc(p.nombre) + (tag[1] ? '<span class="pac-tag ' + tag[0] + '">' + esc(tag[1]) + '</span>' : '') +
           (repro.length ? '<span class="pac-tag repro">' + esc(repro.join(' · ')) + '</span>' : '') + '</div>' +
         (meta.length ? '<div class="pac-meta">' + esc(meta.join(' · ')) + '</div>' : '') +
-        (p.ultimaReprogramacion ? '<div class="pac-meta">Última reprogramación: ' + esc(fechaMedia(p.ultimaReprogramacion)) + '</div>' : '') +
+        (cambio ? '<div class="pac-meta">' + esc(cambio) + '</div>'
+          : p.ultimaReprogramacion ? '<div class="pac-meta">Última reprogramación: ' + esc(fechaMedia(p.ultimaReprogramacion)) + '</div>' : '') +
         (p.seguimiento === 'Contactado' && p.estado !== 'contactado' && p.seguimientoFecha
           ? '<div class="pac-meta">Contactado el ' + esc(fechaMedia(p.seguimientoFecha)) + '</div>' : '') +
         (p.nota ? '<div class="pac-meta nota">' + esc(p.nota) + '</div>' : '') +
@@ -884,6 +890,9 @@
     $('#avisosTexto').textContent = av.activo
       ? 'Activos: cada día a las 7 a. m. se envía un correo a ' + (av.correo || 'la cuenta de Hábitos') + ' con los pacientes que cumplen ' + r.meses + ' meses sin agendar (una vez por paciente).'
       : 'Desactivados. Al activarlos, cada día a las 7 a. m. se revisa y se envía un correo a ' + (av.correo || 'la cuenta de Hábitos') + ' cuando un paciente cumple ' + r.meses + ' meses sin agendar.';
+    $('#agendaTexto').textContent = av.agenda
+      ? 'Cada noche se compara el calendario con el día anterior: las citas movidas a otro día cuentan como reprogramadas y las borradas antes de su fecha como canceladas (pestaña "Cambios de agenda" de la hoja).'
+      : 'La revisión nocturna del calendario no está activa. Se activa al correr "Configurar / reparar hojas" o con "Revisar cambios de agenda ahora" en el menú Hábitos de la hoja.';
     $('#btnAvisos').textContent = av.activo ? 'Desactivar avisos' : 'Activar avisos';
     $('#btnAvisos').className = 'btn ' + (av.activo ? 'btn-sec' : 'btn-pri');
   }

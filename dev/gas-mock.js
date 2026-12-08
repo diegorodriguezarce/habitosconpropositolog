@@ -25,6 +25,7 @@
     this._nombre = nombre;
     this._ss = ss;
     this._d = [];
+    this._oculta = false;
     this._gid = ss._sigGid++;
   }
   Hoja.prototype = {
@@ -178,18 +179,23 @@
       return out;
     };
     const calendario = { getId: () => 'principal@demo', getEvents: enRango(eventosDemo) };
-    // Calendarios adicionales para pruebas: nombre o ID → lista [hora, minuto, duración, título, lugar]
+    // Calendarios adicionales para pruebas: nombre o ID → lista de citas.
+    //   [hora, minuto, duración, título, lugar, invitados]  → se repite todos los días
+    //   { id, inicio: Date, dur, titulo, lugar }             → una sola cita ese día
     const eventosPorCalendario = {};
+    const evento = (id, s, dur, titulo, lugar, invitados) => ({
+      getId: () => id, getTitle: () => titulo, getLocation: () => lugar || '',
+      getGuestList: () => Array.from({ length: invitados || 0 }, (_, k) => ({ getEmail: () => 'invitado' + k + '@demo' })),
+      getStartTime: () => s, getEndTime: () => new Date(s.getTime() + (dur || 60) * 60000), isAllDayEvent: () => false,
+    });
+    const mismoDia = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
     const otroCalendario = (clave) => ({
       getId: () => clave,
-      getEvents: enRango((dia) => eventosPorCalendario[clave].map(([h, m, dur, titulo, lugar, invitados], i) => {
-        const s = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), h, m);
-        return {
-          getId: () => clave + '-evt' + i, getTitle: () => titulo, getLocation: () => lugar,
-          getGuestList: () => Array.from({ length: invitados || 0 }, (_, k) => ({ getEmail: () => 'invitado' + k + '@demo' })),
-          getStartTime: () => s, getEndTime: () => new Date(s.getTime() + dur * 60000), isAllDayEvent: () => false,
-        };
-      })),
+      getEvents: enRango((dia) => eventosPorCalendario[clave].map((x, i) => {
+        if (!Array.isArray(x)) return mismoDia(x.inicio, dia) ? evento(x.id, x.inicio, x.dur, x.titulo, x.lugar) : null;
+        const [h, m, dur, titulo, lugar, invitados] = x;
+        return evento(clave + '-evt' + i, new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), h, m), dur, titulo, lugar, invitados);
+      }).filter(Boolean)),
     });
     const props = {};
     const icsPorUrl = {};
@@ -240,7 +246,7 @@
         const lista = [];
         const nuevo = (fn) => {
           const t = { getHandlerFunction: () => fn };
-          const cadena = { timeBased: () => cadena, everyDays: () => cadena, atHour: () => cadena, inTimezone: () => cadena,
+          const cadena = { timeBased: () => cadena, everyDays: () => cadena, atHour: () => cadena, nearMinute: () => cadena, inTimezone: () => cadena,
             create: () => { lista.push(t); return t; } };
           return cadena;
         };

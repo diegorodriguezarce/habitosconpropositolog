@@ -48,6 +48,11 @@ const shim = `
     ['d3', aFecha_(atras(12)), '09:00', 'Lucía Campos control', 'No se presentó', new Date()],
   ]);
   marcarSeguimiento('Rodrigo Pérez', 'No dar seguimiento');
+  // Cambios detectados en el calendario (revisión de cada noche)
+  hoja_('Cambios de agenda').getRange(2, 1, 2, 10).setValues([
+    [aFecha_(atras(9)), 'María Fernández', 'Reprogramada', aFecha_(atras(6)), '08:00', aFecha_(atras(-12)), '08:00', 'Escazú', 'María Fernández - Control', 'x1'],
+    [aFecha_(atras(4)), 'Lucía Campos', 'Cancelada', aFecha_(atras(-3)), '11:00', '', '', 'Domicilio', 'Control Lucía Campos', 'x2'],
+  ]);
 
   // google.script.run simulado (asíncrono y con la misma restricción de no devolver Date)
   function revisar(o, ruta) {
