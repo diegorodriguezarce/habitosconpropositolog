@@ -709,8 +709,8 @@ prueba('pacientes: sin volver, pronto, agendados, al día y reprogramaciones', (
 
 prueba('pacientes: aviso por correo una vez por ausencia, y activador diario', () => {
   const { ctx } = entornoPacientes();
-  igual(ctx.getSeguimiento().avisos, { activo: false, correo: 'habitos@demo', agenda: true });
-  igual(ctx.activarAvisos(), { activo: true, correo: 'habitos@demo', agenda: true });
+  igual(ctx.getSeguimiento().avisos, { activo: false, correo: 'habitos@demo' });
+  igual(ctx.activarAvisos(), { activo: true, correo: 'habitos@demo' });
   ctx.activarAvisos();
   assert.strictEqual(ctx.ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'avisarPacientesSinVolver').length, 1,
     'no duplica el activador');
@@ -737,7 +737,7 @@ prueba('pacientes: aviso por correo una vez por ausencia, y activador diario', (
   cfg.getRange(fila, 2).setValue('moni@demo');
   ctx.enviarAvisoAhora();
   assert.strictEqual(ctx._correos[2].to, 'moni@demo');
-  igual(ctx.desactivarAvisos(), { activo: false, correo: 'moni@demo', agenda: true });
+  igual(ctx.desactivarAvisos(), { activo: false, correo: 'moni@demo' });
 });
 
 prueba('agenda: detecta citas movidas de día, borradas, borradas y creadas de nuevo, y no se confunde', () => {
@@ -800,11 +800,22 @@ prueba('agenda: detecta citas movidas de día, borradas, borradas y creadas de n
   igual([r.ok, r.cambios.length], [false, 0]);
   assert.ok(r.error.includes('No existe'));
 
-  // Activador de cada noche: uno solo, aunque se reparen las hojas o se activen los avisos
+  // Sin horario propio: el único activador es el aviso de las 7 a. m.
   ctx.setup();
   ctx.activarAvisos();
-  const fns = ctx.ScriptApp.getProjectTriggers().map((t) => t.getHandlerFunction()).sort();
-  igual(fns, ['avisarPacientesSinVolver', 'revisarAgenda']);
+  igual(ctx.ScriptApp.getProjectTriggers().map((t) => t.getHandlerFunction()), ['avisarPacientesSinVolver']);
+
+  // Al abrir Pacientes se revisa sola si pasaron más de 6 horas
+  u.getRange(2, u.getRange(1, 1, 1, u.getLastColumn()).getValues()[0].indexOf('Calendario') + 1).setValue('Agenda Escazú');
+  cal.push(cita('k', 9, 'Control Raúl Vega'));
+  ctx.revisarAgenda();
+  cal.length = 0;
+  ctx.getSeguimiento();
+  assert.strictEqual(shc.getLastRow(), 4, 'recién revisada: no vuelve a revisar');
+  ctx.PropertiesService.getScriptProperties().setProperty('agendaFotoTomada', String(Date.now() - 7 * 3600000));
+  const s2 = ctx.getSeguimiento();
+  assert.strictEqual(shc.getLastRow(), 5);
+  assert.strictEqual(s2.pacientes.find((p) => p.nombre === 'Raúl Vega').canceladas, 1);
 });
 
 let fallas = 0;

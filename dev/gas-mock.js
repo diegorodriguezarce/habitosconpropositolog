@@ -78,6 +78,13 @@
       return out;
     },
     getValue() { return this.getValues()[0][0]; },
+    clearContent() {
+      for (let i = 0; i < this._nf; i++) {
+        const r = this._h._d[this._f - 1 + i];
+        if (r) for (let j = 0; j < this._nc; j++) r[this._c - 1 + j] = '';
+      }
+      return this;
+    },
     setValues(v) {
       if (v.length !== this._nf || v.some((r) => r.length !== this._nc)) {
         throw new Error(`setValues: dimensiones ${v.length}x${v[0] && v[0].length} no coinciden con ${this._nf}x${this._nc}`);

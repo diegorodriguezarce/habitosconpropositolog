@@ -890,9 +890,7 @@
     $('#avisosTexto').textContent = av.activo
       ? 'Activos: cada día a las 7 a. m. se envía un correo a ' + (av.correo || 'la cuenta de Hábitos') + ' con los pacientes que cumplen ' + r.meses + ' meses sin agendar (una vez por paciente).'
       : 'Desactivados. Al activarlos, cada día a las 7 a. m. se revisa y se envía un correo a ' + (av.correo || 'la cuenta de Hábitos') + ' cuando un paciente cumple ' + r.meses + ' meses sin agendar.';
-    $('#agendaTexto').textContent = av.agenda
-      ? 'Cada noche se compara el calendario con el día anterior: las citas movidas a otro día cuentan como reprogramadas y las borradas antes de su fecha como canceladas (pestaña "Cambios de agenda" de la hoja).'
-      : 'La revisión nocturna del calendario no está activa. Se activa al correr "Configurar / reparar hojas" o con "Revisar cambios de agenda ahora" en el menú Hábitos de la hoja.';
+    $('#agendaTexto').textContent = 'Al abrir esta pestaña se compara el calendario con la revisión anterior: las citas movidas a otro día cuentan como reprogramadas y las borradas antes de su fecha como canceladas (pestaña "Cambios de agenda" de la hoja).';
     $('#btnAvisos').textContent = av.activo ? 'Desactivar avisos' : 'Activar avisos';
     $('#btnAvisos').className = 'btn ' + (av.activo ? 'btn-sec' : 'btn-pri');
   }

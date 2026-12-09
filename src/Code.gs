@@ -195,11 +195,10 @@ function setup() {
     if (sh && sh.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sh);
   });
 
-  // Revisión de la agenda de cada noche (y la primera foto, si no hay)
+  // Primera foto de la agenda, si no hay
   try {
-    activarRevisionAgenda_();
     if (!PropertiesService.getScriptProperties().getProperty(PROP_FOTO)) revisarAgenda_();
-  } catch (e) { /* sin permiso para activadores o calendario: se activa desde el menú */ }
+  } catch (e) { /* sin permiso de calendario: se toma al abrir Pacientes */ }
 }
 
 /** Columnas que ya no se usan (cada persona va en su propio registro con un solo pago). */
@@ -1979,6 +1978,7 @@ function getSeguimiento() {
   const meses = mesesSinAgendar_(cfg);
   const hoy = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   const avisos = [];
+  revisarAgendaSiToca_();
   const seg = leerSeguimiento_();
 
   // 1) Consultas de la bitácora, agrupadas por paciente
@@ -2034,7 +2034,7 @@ function getSeguimiento() {
     if (f && f > p.ultimaReprogramacion) p.ultimaReprogramacion = f;
   });
 
-  // 2b) Citas movidas o borradas en el calendario (las detecta la revisión de cada noche)
+  // 2b) Citas movidas o borradas en el calendario (las detecta la revisión de la agenda)
   leerTabla_(HOJAS.cambios).forEach(function (r) {
     const nombre = String(r['Paciente'] || '').trim();
     const cambio = normTxt_(r['Cambio']);
@@ -2161,14 +2161,13 @@ function estadoAvisos_(cfg) {
   try {
     activo = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === FUNCION_AVISO; });
   } catch (e) { /* sin permiso para ver activadores */ }
-  return { activo: activo, correo: correoAvisos_(cfg), agenda: revisionAgendaActiva_() };
+  return { activo: activo, correo: correoAvisos_(cfg) };
 }
 
 /** Crea el aviso diario (7 a. m.) por correo. */
 function activarAvisos() {
   desactivarAvisos_();
   ScriptApp.newTrigger(FUNCION_AVISO).timeBased().everyDays(1).atHour(7).inTimezone(TZ).create();
-  activarRevisionAgenda_();
   const r = estadoAvisos_(config_());
   if (!r.correo) throw new Error('No se encontró un correo para los avisos. Escríbalo en Config → "Correo para avisos".');
   return r;
@@ -2267,14 +2266,14 @@ function enviarAvisoAhora() {
 
 const DIAS_FOTO_AGENDA = 365;   // Cuántos días hacia adelante entran en la foto de la agenda
 const DIAS_ATRAS_FOTO = 30;     // También se miran 30 días atrás, por si una cita se adelantó
-const FUNCION_AGENDA = 'revisarAgenda';
+const HORAS_ENTRE_REVISIONES = 6;  // Al abrir Pacientes (o con el aviso de las 7 a. m.) se revisa si pasó este tiempo
 const PROP_FOTO = 'agendaFotoTomada';
 
 function crearAgendaFoto_(ss) {
   const nueva = !ss.getSheetByName(HOJAS.agenda);
   const sh = crearCatalogo_(ss, HOJAS.agenda, ['Evento', 'Inicio', 'Título', 'Sede', 'Paciente'], [],
     [260, 140, 260, 120, 200], function (sh) {
-      sh.getRange(1, 1).setNote('Foto de las citas que vienen en el calendario. La app la compara cada noche con el calendario ' +
+      sh.getRange(1, 1).setNote('Foto de las citas que vienen en el calendario. La app la compara con el calendario al abrir Pacientes ' +
         'para detectar citas movidas o borradas. No hace falta tocarla.');
       sh.getRange(2, 2, sh.getMaxRows() - 1, 1).setNumberFormat(FECHA_HORA);
     });
@@ -2286,7 +2285,7 @@ function crearCambiosAgenda_(ss) {
   return crearCatalogo_(ss, HOJAS.cambios,
     ['Detectado', 'Paciente', 'Cambio', 'Fecha original', 'Hora original', 'Fecha nueva', 'Hora nueva', 'Sede', 'Título', 'Evento'], [],
     [100, 200, 120, 110, 90, 110, 90, 110, 260, 200], function (sh) {
-      sh.getRange(1, 1).setNote('Lo llena la app cada noche comparando el calendario con el día anterior: una cita movida a otro día es ' +
+      sh.getRange(1, 1).setNote('Lo llena la app al abrir Pacientes, comparando el calendario con la revisión anterior: una cita movida a otro día es ' +
         '"Reprogramada" y una borrada antes de su fecha es "Cancelada". Borre una fila si no corresponde.');
       [1, 4, 6].forEach(function (c) { sh.getRange(2, c, sh.getMaxRows() - 1, 1).setNumberFormat(FECHA); });
       [5, 7].forEach(function (c) { sh.getRange(2, c, sh.getMaxRows() - 1, 1).setNumberFormat('@'); });
@@ -2331,7 +2330,8 @@ function leerFotoAgenda_(sh) {
  * Compara el calendario con la foto del día anterior y anota en "Cambios de agenda":
  *  - Reprogramada: la cita se movió a otro día (o se borró y se creó otra para el mismo paciente en otro día).
  *  - Cancelada: la cita se borró antes de su fecha y no hay otra nueva para ese paciente.
- * Después guarda la foto nueva. Lo corre el activador de cada noche.
+ * Después guarda la foto nueva. No tiene horario propio: corre al abrir la pestaña Pacientes y con el
+ * aviso de las 7 a. m. (como mucho cada HORAS_ENTRE_REVISIONES horas), o desde el menú.
  */
 function revisarAgenda() {
   const lock = LockService.getScriptLock();
@@ -2417,31 +2417,24 @@ function revisarAgenda_() {
   };
 }
 
-function revisionAgendaActiva_() {
+/** Revisa la agenda si la última foto tiene más de HORAS_ENTRE_REVISIONES horas (o no hay). Nunca falla. */
+function revisarAgendaSiToca_() {
   try {
-    return ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === FUNCION_AGENDA; });
-  } catch (e) {
-    return false;
-  }
+    const ultima = Number(PropertiesService.getScriptProperties().getProperty(PROP_FOTO) || 0);
+    if (Date.now() - ultima < HORAS_ENTRE_REVISIONES * 3600000) return;
+    revisarAgenda_();
+  } catch (e) { /* sin calendario: se intenta la próxima vez */ }
 }
 
-/** Activador de cada noche (≈ 1:40 a. m.) que revisa la agenda. No se duplica. */
-function activarRevisionAgenda_() {
-  if (revisionAgendaActiva_()) return true;
-  ScriptApp.newTrigger(FUNCION_AGENDA).timeBased().everyDays(1).atHour(1).nearMinute(40).inTimezone(TZ).create();
-  return true;
-}
-
-/** Desde el menú de la hoja: revisa ya y deja activa la revisión de cada noche. */
+/** Desde el menú de la hoja: revisa ya. */
 function revisarAgendaMenu() {
-  activarRevisionAgenda_();
   const r = revisarAgenda();
   const ui = SpreadsheetApp.getUi();
   if (!r.ok) { ui.alert('No se pudo revisar la agenda', r.error, ui.ButtonSet.OK); return; }
   const txt = r.primera
-    ? 'Se guardó la foto de ' + r.citas + ' citas. Desde mañana se anotan las que se muevan o se borren (pestaña "' + HOJAS.cambios + '").'
+    ? 'Se guardó la foto de ' + r.citas + ' citas. Desde ahora se anotan las que se muevan o se borren (pestaña "' + HOJAS.cambios + '").'
     : (r.cambios.length
       ? r.cambios.map(function (c) { return c.paciente + ': ' + c.cambio.toLowerCase() + ' (' + c.de + (c.a ? ' → ' + c.a : '') + ')'; }).join('\n')
       : 'Sin cambios desde la última revisión.') + (r.aviso ? '\n\n' + r.aviso : '');
-  ui.alert('Agenda revisada', txt + '\n\nLa revisión corre sola cada noche.', ui.ButtonSet.OK);
+  ui.alert('Agenda revisada', txt + '\n\nTambién se revisa sola al abrir Pacientes en la app.', ui.ButtonSet.OK);
 }
